@@ -5,7 +5,6 @@ import { descendTo, stepDungeon } from "../app/exploration.ts";
 import { buyFromMerchant, equipFromBag, inventoryBlocksGear, merchantOffers, sellToMerchant } from "../app/shop-rules.ts";
 import { atIntroExit, firstDescentRewards, relicOffers, SKILL_COSTS, stats, supplyUnavailableReason, W } from "../app/game-rules.ts";
 import { forecastEnemyTurn, resolveBattleAction, resolveEnemyTurn, resolveSupply } from "../app/battle-engine.ts";
-import { BOSS_TACTICS, monsterRecordFor } from "../app/monsters.ts";
 import { ENEMY_IMPACT_DELAY_MS, PLAYER_IMPACT_DELAY_MS } from "../app/battle-presentation.ts";
 
 const directions=[[0,-1],[-1,0],[0,1],[1,0]];
@@ -76,46 +75,61 @@ function nextStep(run,visit,shopped,chestsOnFloor,style){
 }
 
 function actionFor(run,readWarnings,lastAction){
- const enemy=run.battle,{maxHp,atk}=stats(run);
- const ratio=run.hp/maxHp,weak=run.hp<Math.max(8,maxHp*.38),boss=enemy.boss;
+ const enemy=run.battle,{maxHp,maxMp,atk}=stats(run);
+ const ratio=run.hp/maxHp,weak=run.hp<Math.max(8,maxHp*.38);
  const skill1=run.mp>=SKILL_COSTS[run.job][0],skill2=run.mp>=SKILL_COSTS[run.job][1];
- const has=(id)=>!supplyUnavailableReason(run,id);
- const trait=(boss?BOSS_TACTICS[run.floor]?.trait:undefined)??monsterRecordFor(enemy.catalogId).trait;
- const plan=readWarnings?forecastEnemyTurn(run):null;
- const danger=plan?plan.hit[1]+plan.ongoing:0;
- const vulnerable=readWarnings?(enemy.intent!=="guard"):true;
- const calm=readWarnings&&danger<maxHp*.16;
- const strongHeal=skill1&&(run.job==="priest"||run.job==="sage")?"skill1":skill2&&run.job==="alchemist"?"skill2":null;
- const reliableAttack=enemy.hp<=Math.max(1,atk-enemy.def)*.55&&!run.statuses.some(s=>s.kind==="blind"||s.kind==="paralysis");
- if(readWarnings&&reliableAttack&&vulnerable)return "attack";
- if(readWarnings&&run.bombs&&vulnerable&&(enemy.hp<=Math.max(24,Math.ceil(enemy.maxHp*.38)+run.floor)*.55||boss&&ratio>.6))return "bomb";
- if(strongHeal&&(ratio<(calm?.77:.56))&&danger<Math.max(run.hp,maxHp*.54))return strongHeal;
- if(run.potions&&(weak||calm&&ratio<.56||run.statuses.length>=2)&&danger<Math.min(maxHp,run.hp+Math.max(18,Math.ceil(maxHp*.45))))return "potion";
- if(readWarnings&&weak&&!boss&&danger>=run.hp&&has("c7"))return "c7";
- if(readWarnings&&enemy.intent==="heavy"&&plan.guarded[1]+plan.ongoing<run.hp&&(danger>maxHp*.31||danger>=run.hp)&&lastAction!=="guard"){
-  if(skill2&&run.job==="knight"&&danger>maxHp*.6)return "skill2";
-  if(skill2&&run.job==="samurai"&&danger>maxHp*.6)return "skill2";
-  return "guard";
+ const healingSkill=skill1&&(run.job==="priest"||run.job==="sage")?"skill1":skill2&&run.job==="alchemist"?"skill2":null;
+ if(!readWarnings){
+  if(healingSkill&&ratio<.56)return healingSkill;
+  if(run.potions&&(weak||run.statuses.length>=2))return "potion";
+  if(run.bombs&&(enemy.boss||weak))return "bomb";
+  if(run.job==="mage"&&skill1)return "skill1";
+  if(run.job==="sage"&&skill2)return "skill2";
+  if(!["priest","mage","sage"].includes(run.job)&&skill1&&(enemy.hp>atk||enemy.boss))return "skill1";
+  return "attack";
  }
- if(readWarnings&&enemy.intent==="status"&&ratio>.48&&lastAction!=="guard"&&!run.statuses.length&&enemy.hp>atk*2)return "guard";
- if(readWarnings&&calm&&run.statuses.some(s=>s.kind==="curse")&&has("c8"))return "c8";
- if(readWarnings&&calm&&run.statuses.some(s=>s.kind==="bleed")&&has("c9"))return "c9";
- if(readWarnings&&calm&&run.statuses.length&&has("c2"))return "c2";
- if(readWarnings&&calm&&run.mp<4&&has("c10"))return "c10";
- if(vulnerable){
-  if(run.bombs&&(boss||weak))return "bomb";
-  if(readWarnings&&trait!=="magicMirror"&&(boss||weak)){
-   for(const supply of (trait==="fireAbsorb"?["c5","c6"]:["c5","c6","c4"]))if(has(supply))return supply;
-  }
-  if(run.job==="mage"&&(!readWarnings||trait!=="magicMirror")){
-   if(skill2&&readWarnings&&trait==="fireAbsorb")return "skill2";
-   if(skill1&&(!readWarnings||trait!=="fireAbsorb"))return "skill1";
-   if(skill2&&boss)return "skill2";
-  }
-  if(run.job==="sage"&&skill2&&(!readWarnings||trait!=="magicMirror"))return "skill2";
-  if(!["priest","mage","sage"].includes(run.job)&&skill1&&(enemy.hp>atk||boss))return "skill1";
+ const plan=forecastEnemyTurn(run);
+ const actions=["attack","guard"];
+ if(skill1)actions.push("skill1");
+ if(skill2)actions.push("skill2");
+ if(run.potions&&(run.hp<maxHp||run.statuses.length))actions.push("potion");
+ if(run.bombs)actions.push("bomb");
+ for(const supply of ["c2","c4","c5","c6","c7","c8","c9","c10"]){
+  if(!supplyUnavailableReason(run,supply)&&(supply!=="c7"||weak))actions.push(supply);
  }
- return "attack";
+ let best="attack",bestScore=-Infinity;
+ const weight=ratio<.5?3.5:ratio<.76?2.45:1.5;
+ for(const action of actions){
+  // Fixed hypothetical rolls keep planning separate from the actual run's next random value.
+  let score=0;
+  for(const seed of [0,98765,12345678]){
+   const trial={...run,seed};
+   const outcome=action.startsWith("c")?resolveSupply(trial,action):resolveBattleAction(trial,action);
+   let next=outcome.run,won=Boolean(outcome.victory),died=Boolean(outcome.death);
+   if(next.pendingEnemyTurn){
+    const pending=next.pendingEnemyTurn;
+    const reply=resolveEnemyTurn({...next,pendingEnemyTurn:null},pending.battle,pending.message,pending.skip);
+    next=reply.run;won=Boolean(reply.victory);died=Boolean(reply.death);
+   }
+   if(died){score-=18;continue;}
+   if(won){score+=2.4+next.hp/maxHp-(run.potions-next.potions)*.23-(run.bombs-next.bombs)*.2;continue;}
+   if(!next.battle){score+=.26;continue;}
+   const damage=(enemy.hp-next.battle.hp)/enemy.maxHp;
+   const hpValue=(next.hp-run.hp)/maxHp*weight;
+   const ailmentValue=(run.statuses.reduce((sum,status)=>sum+status.turns,0)-next.statuses.reduce((sum,status)=>sum+status.turns,0))*.035;
+   const manaValue=(next.mp-run.mp)*.064/Math.max(1,maxMp/18);
+   const potionCost=(run.potions-next.potions)*(ratio>.6?.49:.26);
+   const bombCost=(run.bombs-next.bombs)*(enemy.boss?.17:.42);
+   const supplyCost=action.startsWith("c")?.11:0;
+   const danger=forecastEnemyTurn(next);
+   const dangerCost=next.hp<=danger.guarded[1]+danger.ongoing?.44:0;
+   const repeatCost=action==="guard"&&lastAction==="guard"&&damage<=0?.1:0;
+   score+=damage*1.57+hpValue+manaValue+ailmentValue-potionCost-bombCost-supplyCost-dangerCost-repeatCost;
+  }
+  if(action==="guard"&&plan.hit[1]===0&&!plan.ailment)score-=.12;
+  if(score>bestScore){bestScore=score;best=action;}
+ }
+ return best;
 }
 
 export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false}={}){
@@ -183,12 +197,15 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
 
 export function runCampaignAudit(seeds=1000,options={}){
  const jobs=options.jobs??JOB_IDS,loadouts=options.builds??Object.keys(builds),tactics=options.tactics??[false,true];
+ const seedOffset=options.seedOffset??0;
+ if(!Number.isSafeInteger(seeds)||seeds<1||!Number.isSafeInteger(seedOffset)||seedOffset<0||seedOffset+seeds>0xffffffff)
+  throw new RangeError("Use a positive --seeds value and a non-negative --seed-offset within the 32-bit seed range.");
  const cohorts=[];
  for(const readWarnings of tactics)for(const job of jobs)for(const build of loadouts){
   const row={job,build,readWarnings,trials:seeds,clears:0,reached:{},deaths:{},failuresByFloor:{},deathsWithoutPotion:0,resourceLessTurns:0,
    totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0};
   for(let i=1;i<=seeds;i++){
-   const result=simulateCampaign(Math.imul(i,0x9e3779b1)>>>0,job,build,readWarnings,options);
+   const result=simulateCampaign(Math.imul(i+seedOffset,0x9e3779b1)>>>0,job,build,readWarnings,options);
    row.clears+=Number(result.cleared);
    if(result.cause){
     row.deaths[result.cause]=(row.deaths[result.cause]??0)+1;
@@ -209,7 +226,7 @@ export function runCampaignAudit(seeds=1000,options={}){
   }
   cohorts.push(row);
  }
- return {kind:"production-campaign-audit",seeds,trials:seeds*cohorts.length,intro:Boolean(options.intro),
+ return {kind:"production-campaign-audit",seeds,seedOffset,trials:seeds*cohorts.length,intro:Boolean(options.intro),
   route:"Production map movement, combat, drops, shops and floor transitions; deterministic bot decisions. Timing assumes 0.29 s/move and 0.8 s/decision plus animation.",
   cohorts};
 }
@@ -217,12 +234,21 @@ export function runCampaignAudit(seeds=1000,options={}){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const option=(name)=>process.argv.find(arg=>arg.startsWith(`--${name}=`))?.split("=")[1];
  const seeds=Number(option("seeds")??100);
- const report=runCampaignAudit(seeds,{intro:process.argv.includes("--intro"),jobs:option("job")?[option("job")]:undefined});
+ const report=runCampaignAudit(seeds,{seedOffset:Number(option("seed-offset")??0),intro:process.argv.includes("--intro"),jobs:option("job")?[option("job")]:undefined});
  const summaries=[false,true].map(readWarnings=>{
   const cohorts=report.cohorts.filter(row=>row.readWarnings===readWarnings);
   const total=cohorts.reduce((sum,row)=>sum+row.trials,0);
   return {readWarnings,total,clears:cohorts.reduce((sum,row)=>sum+row.clears,0),
-   reached:Object.fromEntries(checkpoints.map(floor=>[floor,cohorts.reduce((sum,row)=>sum+(row.reached[floor]?.count??0),0)]))};
+   reached:Object.fromEntries(checkpoints.map(floor=>[floor,cohorts.reduce((sum,row)=>sum+(row.reached[floor]?.count??0),0)])),
+   byJob:Object.fromEntries([...new Set(cohorts.map(row=>row.job))].map(job=>{
+    const group=cohorts.filter(row=>row.job===job);
+    return [job,{reach100:group.reduce((sum,row)=>sum+(row.reached[100]?.count??0),0),clears:group.reduce((sum,row)=>sum+row.clears,0)}];
+   })),
+   causes:cohorts.reduce((totals,row)=>{
+    for(const [reason,count] of Object.entries(row.deaths))totals[reason]=(totals[reason]??0)+count;
+    return totals;
+   },{}),
+   outOfPotions:cohorts.reduce((sum,row)=>sum+row.deathsWithoutPotion,0)};
  });
  console.log(JSON.stringify(process.argv.includes("--summary")?{...report,cohorts:undefined,summaries}:{...report,summaries},null,2));
 }

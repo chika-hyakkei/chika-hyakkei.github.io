@@ -68,6 +68,19 @@ test("forecast includes actual attack variance before and after Guard",()=>{
   }
  }
 });
+test("a successful guard against a heavy hit deals the forecast counter without equipment",()=>{
+ const run=combat("coil");
+ run.battle.intent="heavy";
+ const forecast=forecastEnemyTurn(run),action=resolveBattleAction(run,"guard");
+ const {battle,message}=action.run.pendingEnemyTurn;
+ const defended=resolveEnemyTurn({...action.run,pendingEnemyTurn:null},battle,message).run;
+ assert.ok(forecast.guardCounter>0);
+ assert.equal(defended.battle.hp,battle.hp-forecast.guardCounter);
+ assert.equal(defended.guard,0);
+ assert.equal(resolveEnemyTurn(run,run.battle,"").run.battle.hp,run.battle.hp);
+ assert.equal(forecastEnemyTurn({...run,battle:{...run.battle,intent:"charge"}}).guardCounter,0);
+ assert.equal(forecastEnemyTurn({...run,battle:{...run.battle,intent:"attack"}}).guardCounter,0);
+});
 test("a potion is not spent at full health unless there is an ailment to cure",()=>{
  const run=combat(),full={...run,hp:stats(run).maxHp};
  const unchanged=resolveBattleAction(full,"potion").run;

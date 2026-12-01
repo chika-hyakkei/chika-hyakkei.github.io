@@ -51,7 +51,13 @@ export function forecastEnemyTurn(run:Run) {
     guarded:[incomingAttack(run,enemy,.4,0),incomingAttack(run,enemy,.4,2)] as const,
     ongoing:statusDamage(run.statuses),
     ailment:enemy.intent==="status"?statusFor(enemy,run.floor):null,
+    guardCounter:counterDamageFor(run,enemy),
   };
+}
+
+function counterDamageFor(run:Run,enemy:BattleEnemy) {
+  const power=passivePower(run,"guardCounter")+(enemy.intent==="heavy"?80:0);
+  return !INTENTS[enemy.intent].multiplier||!power?0:Math.max(1,Math.floor(stats(run).atk*power/100));
 }
 
 export function resolveEnemyTurn(g:Run,b:BattleEnemy,message:string,skip=false,graveItems:OwnedGear[]=[]):BattleResolution{
@@ -83,7 +89,7 @@ export function resolveEnemyTurn(g:Run,b:BattleEnemy,message:string,skip=false,g
     const dmg=incomingAttack(g,b,g.guard||1,g.seed%3);
     const stolen=trait==="steal"?Math.min(g.gold,2+g.floor):0,drained=trait==="drain"?Math.max(1,Math.ceil(dmg*.35)):0,resolvedBattle=drained?{...advanced,hp:Math.min(advanced.maxHp,advanced.hp+drained)}:advanced;
     const mpStolen=trait==="manaDrain"?Math.min(g.mp,2+Math.floor(g.floor/30)):0,resist=passivePower(g,"statusResist"),paralyzeTriggered=trait==="paralyzeStrike"&&b.intent==="attack"&&((g.seed+b.turn*13)%4===0),paralyzed=paralyzeTriggered&&!(((g.seed+b.turn*29)%100)<resist),addedStatuses=paralyzed?[...activeStatuses.filter(status=>status.kind!=="paralysis"),{kind:"paralysis" as StatusKind,turns:2}]:activeStatuses;
-    const counterPower=g.guard?passivePower(g,"guardCounter"):0,counterDamage=counterPower?Math.max(1,Math.floor(st.atk*counterPower/100)):0,counteredBattle=counterDamage?{...resolvedBattle,hp:resolvedBattle.hp-counterDamage}:resolvedBattle;
+    const counterDamage=g.guard?counterDamageFor(g,b):0,counteredBattle=counterDamage?{...resolvedBattle,hp:resolvedBattle.hp-counterDamage}:resolvedBattle;
     const hp=g.hp-dmg-dot, statuses=addedStatuses.map(s=>({...s,turns:s.turns-1})).filter(s=>s.turns>0),traitText=`${trait==="multiHit"?" 二連噛み！":trait==="tripleHit"?" 三連撃！":""}${trait==="armorPierce"?" 守備を貫いた。":""}${trait==="flameSurge"&&b.intent==="heavy"?" 火柱が膨れ上がった！":""}${trait==="execute"&&g.hp/st.maxHp<=.35?" 瀕死狩り！":""}${drained?` ${drained}HPを吸収。`:""}${stolen?` ${stolen}Gを盗まれた。`:""}${mpStolen?` MPを${mpStolen}奪われた。`:""}${paralyzed?" 麻痺針が刺さった。":paralyzeTriggered&&resist?" 状態耐性で麻痺を防いだ！":""}${counterDamage?` 盾の反撃で${counterDamage}の傷！`:""}`;
     if(hp<=0){const deathMessage=`${message} ${b.name}の${current.label}で倒れた……`;death={cause:dmg<g.hp?"status":b.intent==="heavy"?"heavy":"enemy",intent:b.intent};return{...g,hp:0,mp:g.mp-mpStolen,gold:g.gold-stolen,statuses,battle:counteredBattle,message:deathMessage};}
     if(counteredBattle.hp<=0){const victory=win({...g,hp,mp:g.mp-mpStolen,gold:g.gold-stolen,statuses},counteredBattle);return{...victory,message:`${victory.message} 防御反撃が決め手になった！`};}

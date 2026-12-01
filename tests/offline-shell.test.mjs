@@ -9,6 +9,8 @@ test("the first completed installation has the HTML, JS and CSS needed while off
  execFileSync(process.execPath,["scripts/build-github-pages.mjs"],{cwd:root,stdio:"pipe"});
  const sw=readFileSync(new URL("../site/sw.js",import.meta.url),"utf8"),urls=JSON.parse(sw.match(/const CORE_URLS = (.*);/)[1]);
  assert.ok(urls.some(url=>/\/assets\/page-.*\.js/.test(url)));assert.ok(urls.some(url=>url.endsWith(".css")));
+ assert.ok(!urls.includes("/og.png"),"The social preview is not downloaded during first play");
+ assert.ok(existsSync(root+"site/og.png"),"Social preview stays available when shared");
  for(const url of urls)assert.ok(existsSync(root+"site"+(url==="/" ? "/index.html":url==="/en/"?"/en/index.html":url)),url);
  const cache=new Map(),handlers={},pending=[];
  const caches={open:async()=>({addAll:async urls=>{for(const url of urls)cache.set(url,new Response(url));},put:async(request,response)=>cache.set(new URL(request.url).pathname,response)}),keys:async()=>[],delete:async()=>true,match:async request=>cache.get(typeof request==="string"?request:new URL(request.url).pathname)?.clone()};

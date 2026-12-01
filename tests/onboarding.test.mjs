@@ -5,6 +5,8 @@ import { emptyGuideProgress, nextGuideStep, normalizeGuideProgress } from "../ap
 test("guides first-time players through move, intent, guard, status, and healing in context", () => {
   const progress=emptyGuideProgress();
   assert.equal(nextGuideStep(progress,{active:true,phase:"explore"}),"move");
+  assert.equal(nextGuideStep(progress,{active:true,phase:"battle",intent:"heavy"}),"guard");
+  assert.equal(nextGuideStep(progress,{active:true,phase:"shop"}),null);
   progress.move=true;
   assert.equal(nextGuideStep(progress,{active:true,phase:"battle",intent:"attack"}),"intent");
   progress.intent=true;

@@ -24,6 +24,10 @@
 }
 
 .battle .enemy-intent b { font-size: 1rem; }
+.battle .forecast-values{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:3px}
+.battle .forecast-values>span{border:1px solid #b18c6745;background:#0906066a;padding:3px 5px}
+.battle .forecast-values>span:has(strong){white-space:nowrap}
+.battle .forecast-values strong{color:#f8e9ce}
 .battle .battle-actions button { min-height: 44px; }
 .battle .battle-actions:not(.secondary-actions) {
   grid-template-columns: repeat(3,minmax(0,1fr));
@@ -93,4 +97,39 @@
     font-variant-numeric: tabular-nums;
     color: #f4ead4;
   }
+}
+.monster-pixel{
+  position:absolute;inset:auto;width:1em;height:1em;
+  left:calc(50% - 4.5em);top:calc(50% - 4.5em);
+  pointer-events:none;z-index:1;
+}
+.map-monster,.battle .monster{
+  --pixel-1:#332d43;--pixel-3:#fff1be;
+}
+.map-monster{font-size:2.7px}
+.map-monster.map-boss{font-size:3.1px;--pixel-1:#463342}
+.battle .monster{font-size:9px}
+.battle .monster.king{font-size:10px}
+.map-monster.variant-1,.battle .monster.variant-1{--pixel-3:#ff6862}
+.map-monster.variant-2,.battle .monster.variant-2{--pixel-3:#e1aeff}
+.map-monster.variant-3,.battle .monster.variant-3{--pixel-3:#d9ffae}
+.battle .monster.pose-guard::after,.battle .monster.pose-charge::after,.battle .monster.pose-heavy::after{
+  content:"";position:absolute;inset:7px 12px;pointer-events:none;
+}
+.battle .monster.pose-guard::after{
+  border-inline:3px solid #b3ccd680;clip-path:polygon(0 11%,100% 11%,100% 77%,50% 100%,0 77%);
+  background:linear-gradient(90deg,#8aa6b640,transparent 32% 68%,#8aa6b640);
+}
+.battle .monster.pose-charge::after{background:radial-gradient(ellipse at 50% 80%,#f3a85370,transparent 68%)}
+.battle .monster.pose-heavy::after{background:radial-gradient(ellipse at 50% 50%,#e355493d,transparent 74%)}
+.guide-tip.inline-guide{
+  position:static;width:auto;margin:10px 0 0;text-align:left;box-shadow:none;
+}
+.guide-tip.inline-guide p{font-size:.78rem;line-height:1.45}
+.guide-tip.inline-guide button{min-height:36px}
+@media(max-width:430px){
+  .map-monster{font-size:clamp(1.6px,.56vw,2.4px)}
+  .map-monster.map-boss{font-size:clamp(1.9px,.67vw,2.9px)}
+  .battle .monster{font-size:8px}
+  .battle .monster.king{font-size:9px}
 }

@@ -11,10 +11,10 @@ export function normalizeGuideProgress(value: unknown): GuideProgress {
 
 export function nextGuideStep(progress: GuideProgress, state: { active:boolean; phase?:string; intent?:string; hp?:number; maxHp?:number; potions?:number; hasStatus?:boolean }): GuideStep|null {
   if(!state.active)return null;
-  if(!progress.move)return "move";
-  if(state.phase==="battle"&&!progress.intent)return "intent";
+  if(state.phase==="explore"&&!progress.move)return "move";
   if(state.phase==="battle"&&state.intent==="heavy"&&!progress.guard)return "guard";
-  if(state.hasStatus&&!progress.status)return "status";
+  if(state.phase==="battle"&&!progress.intent)return "intent";
+  if((state.phase==="explore"||state.phase==="battle")&&state.hasStatus&&!progress.status)return "status";
   if(state.phase==="battle"&&(state.hp??0)/Math.max(1,state.maxHp??1)<=.65&&(state.potions??0)>0&&!progress.heal)return "heal";
   return null;
 }
