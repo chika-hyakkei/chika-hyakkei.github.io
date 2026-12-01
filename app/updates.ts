@@ -3,6 +3,15 @@ export type UpdateNote = UpdateCopy & { date: string; en?: UpdateCopy };
 
 /** タイトル画面は最新1件だけ表示し、全件は更新履歴画面で読む。 */
 export const UPDATE_NOTES: UpdateNote[] = [
+  {date:"2026.12.02",title:"0.2 Beta 7｜地下の音",summary:"場面ごとの曲と、保存した冒険からの音の再開を改善。",details:[
+    "探索、通常戦闘、階層主、商店、奈落降下、踏破の曲を切り替える",
+    "選んだ音量で続きから再開。音設定で効果音を試せる",
+    "試遊版からランキングやアクセス集計へは送信しない",
+  ],en:{title:"0.2 Beta 7 · Sounds of the Depths",summary:"Distinct scene music and sound that resumes with your adventure.",details:[
+    "Different music for exploration, regular battles, bosses, shops, Abyss Descent, and victory.",
+    "Continue at your saved volume settings and try effects in the sound menu.",
+    "Playtest builds do not send rankings or web analytics.",
+  ]}},
   {date:"2026.12.02",title:"0.2 Beta 6｜道具袋と再挑戦",summary:"戦闘の手元で道具を確認。安全地点への再挑戦も選びやすく。",details:[
     "道具袋を戦闘の主操作のすぐ下に移し、効果と敵の手番後のHPを予測",
     "止血布は出血がなくても小回復に使える。回復薬の上限と店の在庫は変更なし",

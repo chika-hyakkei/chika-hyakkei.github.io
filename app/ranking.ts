@@ -23,7 +23,10 @@ export class RankingError extends Error {
 export const PENDING_RANKING_KEY = "chika-hyakkei-ranking-pending-v1";
 
 declare global {
-  interface Window { __CHIKA_RANKING_API_URL__?: string }
+  interface Window {
+    __CHIKA_RANKING_API_URL__?: string;
+    __CHIKA_PUBLIC_SITE__?: boolean;
+  }
 }
 
 const endpoint = () => typeof window === "undefined" ? "" : (window.__CHIKA_RANKING_API_URL__ ?? "").replace(/\/$/, "");

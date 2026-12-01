@@ -4,7 +4,7 @@ import { Component, useCallback, useEffect, useMemo, useRef, useState, type CSSP
 import { MONSTER_SPRITES, portraitIndex } from "./monster-sprites";
 import { BOSS_MONSTERS, BOSS_TACTICS, MONSTER_CATALOG, baseIndexForKind, damageMultiplierFor, encodedMonsterKind, monsterForBattle, monsterRecordFor, type DamageKind } from "./monsters";
 import { ITEM_CATALOG, PASSIVE_LABELS, equipmentItems, WEAPON_STYLE_LABELS, weaponStyleFor, itemById, type PassiveKey } from "./items";
-import { startGameTheme, startOpeningTheme, defaultSound, normalizeSound, SOUND_KEY, type SoundSettings, type GameTheme } from "./music";
+import { soundtrackFor, startGameTheme, startOpeningTheme, defaultSound, normalizeSound, SOUND_KEY, type SoundSettings, type GameTheme } from "./music";
 import { TELEMETRY_KEY, emptyTelemetry, normalizeTelemetry, recordFloor, recordRunEnd, recordRunStart, telemetryExport, touchTelemetry, type TestTelemetry } from "./telemetry";
 import { RankingError, flushPendingRankings, loadRanking, rankingAvailable, rankingPlayerId, submitRankingReliably, type RankingEntry } from "./ranking";
 import { finalizeRunViewState } from "./run-end";
@@ -256,14 +256,17 @@ class GameErrorBoundary extends Component<{children:ReactNode},{failed:boolean}>
 function Game(){
   const [meta,setMeta]=useState<Meta>(defaultMeta); const [run,setRun]=useState<Run|null>(null); const [result,setResult]=useState<Result|null>(null); const [telemetry,setTelemetry]=useState<TestTelemetry>(emptyTelemetry); const [showTestRecord,setShowTestRecord]=useState(false); const [copiedTestRecord,setCopiedTestRecord]=useState(false); const [showRanking,setShowRanking]=useState(false); const [showUpdateHistory,setShowUpdateHistory]=useState(false); const [rankingEntries,setRankingEntries]=useState<RankingEntry[]>([]); const [totalLeaders,setTotalLeaders]=useState<RankingEntry[]>([]); const [rankingStatus,setRankingStatus]=useState(""); const [rankingHighlightId,setRankingHighlightId]=useState<string|null>(null);
   const [paused,setPaused]=useState(false);
+  const [publicSite,setPublicSite]=useState<boolean|null>(null);
   const [confirmAbandon,setConfirmAbandon]=useState(false);
   const rankingConsent=useRef(false);
   const [sound,setSound]=useState(defaultSound);
   const [showAudio,setShowAudio]=useState(false);
   const [audioUnlocked,setAudioUnlocked]=useState(false);
   const [audioVisible,setAudioVisible]=useState(true);
+  const audioWasRunning=useRef(false);
   const effectBus=useRef<GainNode|null>(null);
   const dungeonCursor=useRef({step:0});
+  const sceneCursor=useRef<{theme:GameTheme|null;band:number;step:number}>({theme:null,band:1,step:0});
   const [rankingSubmitted,setRankingSubmitted]=useState(false);
   const [recoveryNotice,setRecoveryNotice]=useState("");
   const [name,setName]=useState(""); const [job,setJob]=useState<JobKey>("warrior"); const [quest,setQuest]=useState<QuestKey>(QUEST_KEYS[0]); const [locale,setLocale]=useState<Locale>("ja"); const [ready,setReady]=useState(false); const [pendingPurchase,setPendingPurchase]=useState<Gear|"potion"|null>(null); const [battleFx,setBattleFx]=useState<BattleFx>(""); const [enemySlash,setEnemySlash]=useState(false); const [turnStep,setTurnStep]=useState<"idle"|"player"|"enemy">("idle"); const [shownPlayerHp,setShownPlayerHp]=useState<number|null>(null); const [shownEnemyHp,setShownEnemyHp]=useState<number|null>(null); const [showBestiary,setShowBestiary]=useState(false); const [showItemList,setShowItemList]=useState(false); const [showBattleItems,setShowBattleItems]=useState(false); const [confirmReturn,setConfirmReturn]=useState(false); const [testGate,setTestGate]=useState(false); const [testPassword,setTestPassword]=useState(""); const [testFloor,setTestFloor]=useState(1); const [descent,setDescent]=useState<DescentState|null>(null); const audio=useRef<AudioContext|null>(null); const tapMoveId=useRef(0);
@@ -273,6 +276,7 @@ function Game(){
   const [heroFacing,setHeroFacing]=useState<"front"|"back"|"left"|"right">("front"); const [heroStride,setHeroStride]=useState(false);
   const [guideProgress,setGuideProgress]=useState<GuideProgress>(emptyGuideProgress); const [coarsePointer,setCoarsePointer]=useState(false);
   useEffect(()=>{if(!("serviceWorker" in navigator))return;void navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});},[]);
+  useEffect(()=>setPublicSite(window.__CHIKA_PUBLIC_SITE__??null),[]);
   useEffect(()=>{const direction=(value:string)=>({ArrowUp:"back",w:"back",ArrowDown:"front",s:"front",ArrowLeft:"left",a:"left",ArrowRight:"right",d:"right",上へ:"back",下へ:"front",左へ:"left",右へ:"right",Up:"back",Down:"front",Left:"left",Right:"right"} as Record<string,"front"|"back"|"left"|"right">)[value];const step=(value:string)=>{const facing=direction(value);if(facing){setHeroFacing(facing);setHeroStride(current=>!current);}};const onKey=(event:KeyboardEvent)=>step(event.key);const onClick=(event:MouseEvent)=>{const label=(event.target as HTMLElement).closest("button")?.getAttribute("aria-label");if(label)step(label);};window.addEventListener("keydown",onKey);window.addEventListener("click",onClick,true);return()=>{window.removeEventListener("keydown",onKey);window.removeEventListener("click",onClick,true);};},[]);
   useEffect(()=>{try{const notices:string[]=[];const englishPath=/\/en\/?$/.test(window.location.pathname);setLocale(englishPath?"en":detectLocale(localStorage.getItem(LOCALE_STORAGE_KEY),navigator.languages));const metaSource=localStorage.getItem(META_KEY)?META_KEY:LEGACY_META_KEY,recoveredMeta=loadRecoverable(localStorage,metaSource,META_BACKUP_KEY,META_QUARANTINE_KEY,normalizeMeta);if(recoveredMeta.value)setMeta(recoveredMeta.value);if(recoveredMeta.error)notices.push(`図鑑・最高記録：${recoveredMeta.error}`);const t=localStorage.getItem(TELEMETRY_KEY);if(t)try{setTelemetry(touchTelemetry(normalizeTelemetry(JSON.parse(t) as Partial<TestTelemetry>)));}catch{setTelemetry(touchTelemetry(emptyTelemetry()));notices.push("匿名テスト記録を読み込めなかったため、新しい記録を開始します。");}else setTelemetry(touchTelemetry(emptyTelemetry()));const guide=localStorage.getItem(ONBOARDING_KEY);if(guide)try{setGuideProgress(normalizeGuideProgress(JSON.parse(guide)));}catch{setGuideProgress(emptyGuideProgress());}setCoarsePointer(window.matchMedia("(pointer: coarse)").matches);const recovered=loadRecoverable(localStorage,RUN_KEY,RUN_BACKUP_KEY,RUN_QUARANTINE_KEY,normalizeRun);if(recovered.value){setRun(recovered.value);setPaused(true);}if(recovered.error)notices.push(recovered.error);setRecoveryNotice(notices.join(" "));setReady(true);}catch{setRecoveryNotice("端末の保存領域を利用できません。この状態では進行を保存できません。ブラウザの設定を確認してください。");setReady(true);}},[]);
   useEffect(()=>{if(!ready)return;try{localStorage.setItem(LOCALE_STORAGE_KEY,locale);}catch{setRecoveryNotice("言語設定を保存できません。");}document.documentElement.lang=locale;},[locale,ready]);
@@ -284,36 +288,73 @@ function Game(){
     try {
       const Context=window.AudioContext||(window as typeof window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
       if(!Context)return null;
-      const context=audio.current??new Context();
+      if(audio.current&&audio.current.state!=="closed")return audio.current;
+      const context=new Context();
+      effectBus.current?.disconnect();
+      effectBus.current=null;
       audio.current=context;
+      context.onstatechange=()=>{
+        if(audio.current!==context)return;
+        if(context.state==="running")audioWasRunning.current=true;
+        setAudioUnlocked(context.state==="running");
+      };
       return context;
     } catch { return null; }
   },[]);
   const unlockAudio=useCallback(()=>{
     const context=ensureAudio();
-    if(!context)return;
-    void context.resume().then(()=>setAudioUnlocked(true)).catch(()=>{});
+    if(!context)return Promise.resolve(false);
+    return context.resume().then(()=>{
+      const running=audio.current===context&&context.state==="running";
+      if(running)audioWasRunning.current=true;
+      if(audio.current===context)setAudioUnlocked(running);
+      return running;
+    }).catch(()=>false);
   },[ensureAudio]);
   useEffect(()=>{
     try { setSound(normalizeSound(JSON.parse(localStorage.getItem(SOUND_KEY)??"null"))); } catch {}
-    const visibility=()=>setAudioVisible(!document.hidden);
+    const hide=()=>{
+      setAudioVisible(false);
+      effectBus.current?.disconnect();
+      effectBus.current=null;
+    };
+    const show=()=>{
+      if(document.hidden)return;
+      setAudioVisible(true);
+      const context=audio.current;
+      if(audioWasRunning.current&&context&&context.state!=="running"&&context.state!=="closed")void unlockAudio();
+    };
+    const visibility=()=>{if(document.hidden)hide();else show();};
     document.addEventListener("visibilitychange",visibility);
+    window.addEventListener("pagehide",hide);
+    window.addEventListener("pageshow",show);
+    window.addEventListener("focus",show);
     visibility();
-    return ()=>document.removeEventListener("visibilitychange",visibility);
-  },[]);
+    return ()=>{
+      document.removeEventListener("visibilitychange",visibility);
+      window.removeEventListener("pagehide",hide);
+      window.removeEventListener("pageshow",show);
+      window.removeEventListener("focus",show);
+      effectBus.current?.disconnect();
+      effectBus.current=null;
+      const context=audio.current;
+      audio.current=null;
+      audioWasRunning.current=false;
+      if(context&&context.state!=="closed"){context.onstatechange=null;void context.close().catch(()=>{});}
+    };
+  },[unlockAudio]);
   const changeSound=(channel:keyof SoundSettings,value:number)=>{
     const next={...sound,[channel]:value};
     if(effectBus.current)effectBus.current.gain.value=next.effects;
     setSound(next);
-    if(value>0)unlockAudio();
+    if(value>0)void unlockAudio();
     try { localStorage.setItem(SOUND_KEY,JSON.stringify(next)); } catch {}
   };
   const beep=useCallback((f=440,d=.06,volume=.02,type:OscillatorType="square",delay=0)=>{
-    if(!sound.effects||!audioVisible)return;
-    const context=ensureAudio();
-    if(!context)return;
+    if(!sound.effects||!audioVisible||document.hidden)return;
+    const context=audio.current;
+    if(!context||context.state!=="running")return;
     try {
-      void context.resume().catch(()=>{});
       if(!effectBus.current){
         effectBus.current=context.createGain();
         effectBus.current.connect(context.destination);
@@ -330,7 +371,7 @@ function Game(){
       osc.start(t);
       osc.stop(t+d);
     } catch {}
-  },[sound.effects,audioVisible,ensureAudio]);
+  },[sound.effects,audioVisible]);
   const triggerFx=useCallback((fx:BattleFx)=>{setBattleFx(fx);window.setTimeout(()=>setBattleFx(""),fx==="vanish"?420:260);},[]);
   const [turnAction,setTurnAction]=useState("attack");
   const turnTimers=useRef<number[]>([]),battleInputLocked=useRef(false),endedRunIds=useRef(new Set<string>());
@@ -365,13 +406,15 @@ function Game(){
     beep(392,.18,.022,"triangle",.175);
   },[beep]);
   const depthTheme=localizedDepth(locale,depthThemeForFloor(run?.floor??1));
-  const gameTheme:GameTheme|null=run&&!paused?(run.phase==="battle"?(run.battle?.boss?"boss":"battle"):run.phase==="shop"?"shop":"dungeon"):result?.reason==="dead"?"death":null;
+  const gameTheme=soundtrackFor({phase:run?.phase,paused,boss:run?.battle?.boss,descending:Boolean(descent),result:result?.reason});
+  const soundBand=gameTheme?depthThemeForFloor(run?.floor??descent?.targetFloor??result?.floor??1).band:1;
   useEffect(()=>{
+    if(sceneCursor.current.theme!==gameTheme||sceneCursor.current.band!==soundBand)sceneCursor.current={theme:gameTheme,band:soundBand,step:0};
     if(!audioUnlocked||!audioVisible||!sound.music||!audio.current)return;
     const context=audio.current;
-    return gameTheme?startGameTheme(context,gameTheme,depthTheme.band,sound.music,gameTheme==="dungeon"?dungeonCursor.current:undefined)
+    return gameTheme?startGameTheme(context,gameTheme,soundBand,sound.music,gameTheme==="dungeon"?dungeonCursor.current:sceneCursor.current)
       :startOpeningTheme(context,sound.music);
-  },[gameTheme,depthTheme.band,audioUnlocked,audioVisible,sound.music]);
+  },[gameTheme,soundBand,audioUnlocked,audioVisible,sound.music]);
   const s=run?stats(run):null;
   const forecast=run?.phase==="battle"?forecastEnemyTurn(run):null;
   const potionPreview=run&&turnStep==="idle"?forecastPotionUse(run):null;
@@ -401,7 +444,7 @@ function Game(){
   const guidePanel=guideContent&&<aside className={`guide-tip inline-guide guide-${guideStep}`} aria-label={guideContent.title}><span>FIRST DESCENT</span><h2>{guideContent.title}</h2><p>{guideContent.body}</p><div><button className="primary" onClick={dismissGuide}>{pick(locale,"わかった","Got it")}</button><button onClick={skipGuides}>{pick(locale,"案内を終了","End guide")}</button></div></aside>;
   const start=()=>{
     if(!meta.unlocked.includes(job)){setTestGate(true);return;}
-    if(sound.music||sound.effects)unlockAudio();
+    if(sound.music||sound.effects)void unlockAudio().then(running=>{if(running)beep(520,.15);});
     dungeonCursor.current.step=0;
     const runId=crypto.randomUUID(),intro=telemetry.runs===0&&meta.bestFloor===0;
     const seed=(Date.now()^Math.floor(Math.random()*999999))>>>0;
@@ -413,9 +456,8 @@ function Game(){
     const questLabel=questText(locale,quest);
     setRun({...initial,quest,enemies:grave?[grave,...initial.enemies.slice(1)]:initial.enemies,
       message:grave?`地下1階に遺品喰らいが現れた。 ${questLabel}を受注。`:`${questLabel}を受注した。`});
-    beep(520,.15);
   };
-  const beginDescent=(useFloor=descentLanding)=>{if(!meta.unlocked.includes(job)){setTestGate(true);return;}const target=descentLandingFloor(availableDescentFloor,useFloor);if(target===1)return;setDescent(createDescent(target,(Date.now()^Math.floor(Math.random()*999999))>>>0));beep(310,.12,.03,"triangle");};
+  const beginDescent=(useFloor=descentLanding)=>{if(!meta.unlocked.includes(job)){setTestGate(true);return;}const target=descentLandingFloor(availableDescentFloor,useFloor);if(target===1)return;if(sound.music||sound.effects)void unlockAudio().then(running=>{if(running)beep(310,.12,.03,"triangle");});dungeonCursor.current.step=0;setDescent(createDescent(target,(Date.now()^Math.floor(Math.random()*999999))>>>0));};
   const landDescent=(descent:DescentState)=>{if(descent.status!=="landed"||!meta.unlocked.includes(job))return;const runId=crypto.randomUUID(),next=createCheckpointRun({job,floor:descent.targetFloor,seed:(Date.now()^Math.floor(Math.random()*999999))>>>0,name:name.trim().slice(0,8)||translate(locale,"start.anonymous"),runId,quest,award:descentSupplyAward(descent),grave:meta.grave});setTelemetry(current=>recordRunStart(current,job,{runId,route:"descent",startFloor:next.floor}));setDescent(null);setResult(null);setRun(next);beep(660,.16,.035,"triangle");};
   const configureRetry=()=>{const settings=settingsRef.current;if(!settings)return;settings.open=true;settings.querySelector("summary")?.focus({preventScroll:true});settings.scrollIntoView({block:"start"});};
   const startTest=()=>{if(testPassword!=="HYAKKEI100")return;const floor=Math.min(100,Math.max(1,Math.floor(testFloor)||1)),d=generateFloor(floor,(Date.now()^Math.floor(Math.random()*999999))>>>0),clean=name.trim().slice(0,8)||"TESTER",eq={weapon:{...gear.filter(i=>i.kind==="weapon"&&i.tier===5).at(-1)!,uid:1},armor:{...gear.filter(i=>i.kind==="armor"&&i.tier===5).at(-1)!,uid:2},accessory:{...gear.filter(i=>i.kind==="accessory"&&i.tier>=4).at(-1)!,uid:3}},base={runId:crypto.randomUUID(),chestsOpened:0,name:clean,job,phase:"explore" as Phase,floor,level:50,exp:0,hp:9999,mp:9999,gold:9999,totalGold:9999,kills:0,bosses:Math.floor((floor-1)/10),seed:d.seed,nextUid:4,map:d.map,seen:d.seen,player:d.player,enemies:d.enemies,opened:d.opened,inventory:[],equipment:eq,potions:3,bombs:2,supplies:Object.fromEntries(SUPPLY_IDS.map(id=>[id,2])) as Run["supplies"],combo:0,relics:["r1","r2","r3","r4","r5","r6","r7","r8","r9","r10"],testMode:true,testPower:true,route:"normal" as RunRoute,quest:"test" as QuestKey,recovery:[],shopPotionAvailable:true,battle:null,pendingEnemyTurn:null,guard:0,statuses:[],message:`TEST MODE：地下${floor}階へ。最強状態を適用。`};const st=stats(base);setResult(null);setRun({...base,hp:st.maxHp,mp:st.maxMp});beep(880,.15);};
@@ -518,27 +560,30 @@ function Game(){
   useEffect(()=>{const h=(e:KeyboardEvent)=>{if(!run||paused||confirmAbandon||frontOverlay||run.phase!=="explore")return;if((e.target as HTMLElement)?.matches("input,textarea"))return;const dirs:Record<string,[number,number]>={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};const d=dirs[e.key];if(d){e.preventDefault();cancelTapMove();move(...d);}};window.addEventListener("keydown",h,true);return()=>window.removeEventListener("keydown",h,true);});
   const colorJob=run?.job??job,explorerTone=heroColorFor(meta.heroColors?.[colorJob],meta.mastery[colorJob]??0,meta.cleared);
   return <main style={{"--hero-hue":`${explorerTone.hue}deg`} as CSSProperties} data-hero-color={explorerTone.id} className={`shell depth-${run?depthTheme.band:0} fx-${battleFx} turn-${turnStep} action-${turnAction} job-${run?.job??"none"} ${run&&s&&(shownPlayerHp??run.hp)/s.maxHp<=.5?"hp-critical":""} ${run?.phase==="explore"?"is-exploring":""} facing-${heroFacing} stride-${heroStride?"b":"a"}`}>
-      <header><div className="site-logo"><img src="/assets/title-logo.webp" alt="地下百景"/></div><div className="records"><span>{translate(locale,"header.bestFloor")} <b>{meta.bestFloor}F</b></span><span>{translate(locale,"header.bestScore")} <b>{meta.bestScore.toLocaleString()}</b></span><a className="webgame-vote" href="https://webgame.jp/games/3664" target="_blank" rel="noopener noreferrer" aria-label={pick(locale,"WebGameJpで地下百景に投票する（別タブで開く）","Vote for Chika Hyakkei on WebGameJp (opens a new tab)")}><img src="https://webgame.jp/in/3664?b=blue" alt={pick(locale,"地下百景に投票","Vote for Chika Hyakkei")}/></a><button aria-label={locale==="ja"?translate(locale,"language.switchToEnglish"):translate(locale,"language.switchToJapanese")} onClick={()=>setLocale(current=>current==="ja"?"en":"ja")}>{locale==="ja"?"EN":"日本語"}</button><button aria-expanded={showAudio} onClick={()=>setShowAudio(!showAudio)}>{pick(locale,"音設定","Sound")}</button></div></header>
+      <header><div className="site-logo"><img src="/assets/title-logo.webp" alt="地下百景"/></div><div className="records"><span>{translate(locale,"header.bestFloor")} <b>{meta.bestFloor}F</b></span><span>{translate(locale,"header.bestScore")} <b>{meta.bestScore.toLocaleString()}</b></span>{publicSite&&<a className="webgame-vote" href="https://webgame.jp/games/3664" target="_blank" rel="noopener noreferrer" aria-label={pick(locale,"WebGameJpで地下百景に投票する（別タブで開く）","Vote for Chika Hyakkei on WebGameJp (opens a new tab)")}><img src="https://webgame.jp/in/3664?b=blue" alt={pick(locale,"地下百景に投票","Vote for Chika Hyakkei")}/></a>}<button aria-label={locale==="ja"?translate(locale,"language.switchToEnglish"):translate(locale,"language.switchToJapanese")} onClick={()=>setLocale(current=>current==="ja"?"en":"ja")}>{locale==="ja"?"EN":"日本語"}</button><button aria-expanded={showAudio} onClick={()=>setShowAudio(!showAudio)}>{pick(locale,"音設定","Sound")}</button></div></header>
     {showAudio&&<section className="sound-settings" aria-label={pick(locale,"音設定","Sound settings")}>
       <label>BGM <input type="range" min="0" max="100" value={Math.round(sound.music*100)} onChange={event=>changeSound("music",Number(event.target.value)/100)}/></label>
       <label>{pick(locale,"効果音","Effects")} <input type="range" min="0" max="100" value={Math.round(sound.effects*100)} onChange={event=>changeSound("effects",Number(event.target.value)/100)}/></label>
-      <button onClick={()=>{unlockAudio();setShowAudio(false);}}>{translate(locale,"common.close")}</button>
+      {(sound.music>0||sound.effects>0)&&!audioUnlocked&&<button onClick={()=>void unlockAudio()}>{pick(locale,"音を再開","Resume audio")}</button>}
+      {sound.effects>0&&<button onClick={()=>void unlockAudio().then(running=>{if(running)beep(660,.12,.025,"triangle");})}>{pick(locale,"効果音を試す","Test effects")}</button>}
+      <button onClick={()=>setShowAudio(false)}>{translate(locale,"common.close")}</button>
     </section>}
+    {publicSite===false&&!run&&<p className="preview-note">{pick(locale,"試遊版：ランキング・アクセス集計への送信なし","Playtest build: no ranking or web analytics")}</p>}
     {recoveryNotice&&<aside className="recovery-notice" role="status"><span>{pick(locale,"復旧のお知らせ","Recovery notice")}</span><p>{recoveryNotice}</p><button aria-label={pick(locale,"復旧のお知らせを閉じる","Close recovery notice")} onClick={()=>setRecoveryNotice("")}>{translate(locale,"common.close")}</button></aside>}
     {!run&&!result&&<aside className="start-progress" aria-label={pick(locale,"再挑戦の記録","Retry progress")}><span>{pick(locale,"今回の目標","Current goal")}</span><b>{questGoal(locale,quest)}</b><small>{pick(locale,`選択中：${questText(locale,quest)}`,`Selected: ${questText(locale,quest)}`)}　・　{pick(locale,`次の称号：${nextMasteryTitle(locale,nextMasteryTarget(meta.mastery[job]??0))}`,`Next title: ${nextMasteryTitle(locale,nextMasteryTarget(meta.mastery[job]??0))}`)}</small>{meta.grave&&<small className="start-grave">{pick(locale,`墓：地下${meta.grave.floor}階　回収候補 ${meta.grave.items.slice(0,2).map(item=>displayGearName(locale,item)).join(" / ")}`,`Grave: Floor ${meta.grave.floor} · ${meta.grave.items.slice(0,2).map(item=>displayGearName(locale,item)).join(" / ")}`)}</small>}{meta.cleared&&<small className="clear-wardrobe">{pick(locale,FINAL_TITLE.ja,FINAL_TITLE.en)}</small>}</aside>}
     {run&&!paused&&runQuest&&<aside className={`quest-ribbon ${runQuest.complete?"complete":""}`} aria-label={pick(locale,"地下依頼の進行","Dungeon request progress")}><b>{pick(locale,"地下依頼","Request")}</b><span>{questText(locale,run.quest)}</span><strong>{runQuest.value}/{runQuest.target}{runQuest.complete?pick(locale,"　達成","　Complete"):""}</strong></aside>}
-    {!run&&result&&!result.testMode&&<RunResultCard result={result} meta={meta} locale={locale} onRetry={start} onOpenRanking={openRanking} onConfigure={configureRetry} descent={canBeginDescent?{floor:availableDescentFloor,start:()=>beginDescent(availableDescentFloor)}:undefined}/>} {!run&&result?.testMode&&<div className={`result ${result.reason} title-result`}><span>{resultLabel(locale,result.reason)}</span><h2>{pick(locale,"地下","Floor")} {result.floor}</h2><p>{pick(locale,`得点 ${result.score.toLocaleString()} ／ 討伐 ${result.kills} ／ 階層主 ${result.bosses}`,`Score ${result.score.toLocaleString()} / Kills ${result.kills} / Bosses ${result.bosses}`)}</p><small className="ranking-note">{pick(locale,"テストモードの記録はランキング対象外です。","Test Mode runs are excluded from rankings.")}</small></div>}
+    {!run&&result&&!result.testMode&&<RunResultCard result={result} meta={meta} locale={locale} onRetry={start} onOpenRanking={publicSite?openRanking:undefined} onConfigure={configureRetry} descent={canBeginDescent?{floor:availableDescentFloor,start:()=>beginDescent(availableDescentFloor)}:undefined}/>} {!run&&result?.testMode&&<div className={`result ${result.reason} title-result`}><span>{resultLabel(locale,result.reason)}</span><h2>{pick(locale,"地下","Floor")} {result.floor}</h2><p>{pick(locale,`得点 ${result.score.toLocaleString()} ／ 討伐 ${result.kills} ／ 階層主 ${result.bosses}`,`Score ${result.score.toLocaleString()} / Kills ${result.kills} / Bosses ${result.bosses}`)}</p><small className="ranking-note">{pick(locale,"テストモードの記録はランキング対象外です。","Test Mode runs are excluded from rankings.")}</small></div>}
     {!run&&!result&&<section className="quick-start">
       <p>{pick(locale,"宝箱を探し、敵の次の手を読んで、地下100階へ。","Find treasure, read your enemies, and descend to Floor 100.")}</p>
       <button className="primary" onClick={start}>{pick(locale,"すぐ遊ぶ","Play Now")}</button>
     </section>}
     {!run?<section className="start-panel">
-      <div className="title-copy"><div className="title-shade"><p>{translate(locale,"start.tagline").split("\n").map((line,index)=><span key={line}>{line}{index===0&&<br/>}</span>)}</p></div><div className="title-ledger"><section className="title-update"><span>UPDATE {UPDATE_NOTES[0].date}</span><b>{pick(locale,UPDATE_NOTES[0].title,UPDATE_NOTES[0].en?.title??"Game updates")}</b><small>{pick(locale,UPDATE_NOTES[0].summary,UPDATE_NOTES[0].en?.summary??"Explore and fight your way to the hundredth floor.")}</small><button onClick={()=>setShowUpdateHistory(true)}>{pick(locale,"更新履歴","Update History")}</button></section><section className="weekly-podium total-podium"><span>ALL-TIME TOP 3</span>{totalLeaders.length?<ol>{totalLeaders.map(entry=><li key={`${entry.rank}-${entry.name}`}><b>{entry.rank}</b><strong>{entry.name}</strong><em>{entry.floor}F</em></li>)}</ol>:<small>{pick(locale,"総合記録はまだありません","No records yet")}</small>}<button onClick={openRanking}>{translate(locale,"start.ranking")}</button></section></div></div>
+      <div className="title-copy"><div className="title-shade"><p>{translate(locale,"start.tagline").split("\n").map((line,index)=><span key={line}>{line}{index===0&&<br/>}</span>)}</p></div><div className="title-ledger"><section className="title-update"><span>UPDATE {UPDATE_NOTES[0].date}</span><b>{pick(locale,UPDATE_NOTES[0].title,UPDATE_NOTES[0].en?.title??"Game updates")}</b><small>{pick(locale,UPDATE_NOTES[0].summary,UPDATE_NOTES[0].en?.summary??"Explore and fight your way to the hundredth floor.")}</small><button onClick={()=>setShowUpdateHistory(true)}>{pick(locale,"更新履歴","Update History")}</button></section>{publicSite&&<section className="weekly-podium total-podium"><span>ALL-TIME TOP 3</span>{totalLeaders.length?<ol>{totalLeaders.map(entry=><li key={`${entry.rank}-${entry.name}`}><b>{entry.rank}</b><strong>{entry.name}</strong><em>{entry.floor}F</em></li>)}</ol>:<small>{pick(locale,"総合記録はまだありません","No records yet")}</small>}<button onClick={openRanking}>{translate(locale,"start.ranking")}</button></section>}</div></div>
       {result?.testMode&&<div className={`result ${result.reason}`}><span>{result.reason==="dead"?"YOU DIED":result.reason==="clear"?"DUNGEON CONQUERED":result.reason==="return"?"RETURNED":"ABANDONED"}</span><h2>{pick(locale,"地下","Floor")} {result.floor}</h2><p>{pick(locale,`得点 ${result.score.toLocaleString()} ／ 討伐 ${result.kills} ／ 階層主 ${result.bosses}`,`Score ${result.score.toLocaleString()} / Kills ${result.kills} / Bosses ${result.bosses}`)}</p><small className="ranking-note">{pick(locale,"テストモードの記録はランキング対象外です。","Test Mode runs are excluded from rankings.")}</small></div>}
-      <div className="setup"><details className="adventure-settings" ref={settingsRef}><summary>{pick(locale,"職業・依頼を変更","Class and Request")}</summary><label>{translate(locale,"start.name")}<input value={name} maxLength={8} placeholder={translate(locale,"start.anonymous")} onChange={e=>setName(e.target.value)}/></label><p className="choose-label">{translate(locale,"start.chooseJob")}</p><div className="jobs">{(Object.keys(JOBS) as JobKey[]).map(k=>{const open=meta.unlocked.includes(k)||(testGate&&testPassword==="HYAKKEI100");return<button key={k} disabled={!open} aria-pressed={job===k} className={job===k?"selected":""} onClick={()=>open&&setJob(k)}><b>{JOBS[k].mark}</b><span>{jobText(locale,k,"name")}</span><small>{open?jobText(locale,k,"desc"):jobUnlockText(locale,k)}</small></button>})}</div><p className="choose-label">{translate(locale,"start.chooseQuest")}</p><div className="quest-list">{QUEST_KEYS.map(q=><button key={q} aria-pressed={quest===q} className={quest===q?"selected":""} onClick={()=>setQuest(q)}>{questText(locale,q)}</button>)}</div><fieldset className="hero-wardrobe starting-kit"><legend>{pick(locale,"出発時の装備","Starting equipment")}</legend>{(meta.mastery[job]??0)<STARTING_KIT_MASTERY?<small>{pick(locale,`この職業の熟練度${STARTING_KIT_MASTERY}で貸し出し装備を解放`,`Unlock loaned gear at class mastery ${STARTING_KIT_MASTERY}`)}</small>:<div className="wardrobe-colors">{STARTING_KITS.map(option=>{const item=gear.find(g=>g.id===option.itemId);return <button key={option.id} type="button" aria-pressed={startingKit===option.id} onClick={()=>setStartingKit(option.id)}><span>{pick(locale,option.ja,option.en)}{item&&<small>{displayGearEffect(locale,item)}</small>}</span></button>;})}</div>}</fieldset><fieldset className="hero-wardrobe"><legend>{pick(locale,"探索者の色","Explorer colors")}</legend><div className="wardrobe-colors">{HERO_COLORS.map(tone=>{const available=unlockedHeroColor(tone,meta.mastery[job]??0,meta.cleared),hint=available?null:tone.requiresClear?pick(locale,"100階のボス撃破で解放","Defeat the Floor 100 boss"):pick(locale,`熟練度 ${tone.mastery} で解放`,`Requires mastery ${tone.mastery}`);return <button key={tone.id} type="button" aria-pressed={explorerTone.id===tone.id} disabled={!available} onClick={()=>setMeta(current=>({...current,heroColors:{...current.heroColors,[job]:tone.id}}))}><i style={{background:tone.swatch}} aria-hidden="true"/><span>{pick(locale,tone.ja,tone.en)}{hint&&<small>{hint}</small>}</span></button>;})}</div></fieldset><small className="meta-note">{pick(locale,`称号：${titleFor(meta.mastery[job]??0)} ／ 熟練度 ${meta.mastery[job]??0}`,`Title: ${["Rookie Explorer","Mine Adept","Depth Regular","Beyond the Vistas"][(meta.mastery[job]??0)>=30?3:(meta.mastery[job]??0)>=15?2:(meta.mastery[job]??0)>=5?1:0]} / Mastery ${meta.mastery[job]??0}`)}</small>{meta.grave&&<small className="grave-note">{pick(locale,`墓標：地下${meta.grave.floor}階に遺品が残されている`,`Grave: lost gear remains on Floor ${meta.grave.floor}`)}</small>}<button className="primary start" onClick={start}>{translate(locale,"start.descend")}</button></details>{availableDescentFloor>1&&<label className="descent-checkpoint">{pick(locale,"奈落降下の着地点","Abyss Descent landing")}<select value={descentLanding} onChange={event=>setDescentChoice(Number(event.target.value))}>{descentCheckpointOptions(availableDescentFloor).map(floor=><option key={floor} value={floor}>{pick(locale,`地下${floor}階`,`Floor ${floor}`)}</option>)}</select></label>}<button className="descent-entry" disabled={!canBeginDescent} onClick={()=>beginDescent()}><span>{pick(locale,"奈落降下","Abyss Descent")}</span><small>{availableDescentFloor===1?pick(locale,"階層主を倒すと開く","Defeat a boss to unlock"):!meta.unlocked.includes(job)?pick(locale,"通常で解放済みの職業を選択","Choose a normally unlocked job"):pick(locale,`風喰い傘で地下${descentLanding}階へ`,`Glide to Floor ${descentLanding}`)}</small></button><small className="descent-note">{availableDescentFloor===1?pick(locale,"最初の階層主を倒すと、短い降下ゲームで安全地点まで戻れるようになります。","Defeat your first boss to unlock a short descent game back to a safe depth."):pick(locale,"障害物を避けて成功すると、貸与装備で安全地点から再開できます。降下ルートの結果は総合ランキングに載りません。","Clear the obstacle course to resume from a safe depth with loaned gear. Descent-route runs are excluded from the global ranking.")}</small><button className="ranking-entry" onClick={openRanking}>{translate(locale,"start.ranking")}</button><button className="test-entry" onClick={()=>setShowTestRecord(true)}>{translate(locale,"start.testRecord")}</button><button className="test-mode-entry" aria-label={pick(locale,"テストモードを開く","Open test mode")} title={pick(locale,"テストモード","Test mode")} aria-expanded={testGate} onClick={()=>setTestGate(!testGate)}>T</button>{testGate&&<div className="test-gate"><label>{pick(locale,"パスワード","Password")}<input type="password" value={testPassword} onChange={e=>setTestPassword(e.target.value)} placeholder={pick(locale,"開発用","Developer")}/></label><label>{pick(locale,"開始階","Start floor")}<input type="number" min="1" max="100" value={testFloor} onChange={e=>setTestFloor(Number(e.target.value))}/></label><button className="primary" onClick={startTest}>{pick(locale,"最強状態で開始","Start Overpowered")}</button><button onClick={startTestNormal}>{pick(locale,"初期状態で開始","Start at Level 1")}</button><small>{testPassword&&testPassword!=="HYAKKEI100"?pick(locale,"パスワードが違います","Incorrect password"):pick(locale,"階層ジャンプ、全職業、最強状態、初期状態テストが有効になります","Enables all jobs, max power, and Level 1 test")}</small></div>}</div>
+      <div className="setup"><details className="adventure-settings" ref={settingsRef}><summary>{pick(locale,"職業・依頼を変更","Class and Request")}</summary><label>{translate(locale,"start.name")}<input value={name} maxLength={8} placeholder={translate(locale,"start.anonymous")} onChange={e=>setName(e.target.value)}/></label><p className="choose-label">{translate(locale,"start.chooseJob")}</p><div className="jobs">{(Object.keys(JOBS) as JobKey[]).map(k=>{const open=meta.unlocked.includes(k)||(testGate&&testPassword==="HYAKKEI100");return<button key={k} disabled={!open} aria-pressed={job===k} className={job===k?"selected":""} onClick={()=>open&&setJob(k)}><b>{JOBS[k].mark}</b><span>{jobText(locale,k,"name")}</span><small>{open?jobText(locale,k,"desc"):jobUnlockText(locale,k)}</small></button>})}</div><p className="choose-label">{translate(locale,"start.chooseQuest")}</p><div className="quest-list">{QUEST_KEYS.map(q=><button key={q} aria-pressed={quest===q} className={quest===q?"selected":""} onClick={()=>setQuest(q)}>{questText(locale,q)}</button>)}</div><fieldset className="hero-wardrobe starting-kit"><legend>{pick(locale,"出発時の装備","Starting equipment")}</legend>{(meta.mastery[job]??0)<STARTING_KIT_MASTERY?<small>{pick(locale,`この職業の熟練度${STARTING_KIT_MASTERY}で貸し出し装備を解放`,`Unlock loaned gear at class mastery ${STARTING_KIT_MASTERY}`)}</small>:<div className="wardrobe-colors">{STARTING_KITS.map(option=>{const item=gear.find(g=>g.id===option.itemId);return <button key={option.id} type="button" aria-pressed={startingKit===option.id} onClick={()=>setStartingKit(option.id)}><span>{pick(locale,option.ja,option.en)}{item&&<small>{displayGearEffect(locale,item)}</small>}</span></button>;})}</div>}</fieldset><fieldset className="hero-wardrobe"><legend>{pick(locale,"探索者の色","Explorer colors")}</legend><div className="wardrobe-colors">{HERO_COLORS.map(tone=>{const available=unlockedHeroColor(tone,meta.mastery[job]??0,meta.cleared),hint=available?null:tone.requiresClear?pick(locale,"100階のボス撃破で解放","Defeat the Floor 100 boss"):pick(locale,`熟練度 ${tone.mastery} で解放`,`Requires mastery ${tone.mastery}`);return <button key={tone.id} type="button" aria-pressed={explorerTone.id===tone.id} disabled={!available} onClick={()=>setMeta(current=>({...current,heroColors:{...current.heroColors,[job]:tone.id}}))}><i style={{background:tone.swatch}} aria-hidden="true"/><span>{pick(locale,tone.ja,tone.en)}{hint&&<small>{hint}</small>}</span></button>;})}</div></fieldset><small className="meta-note">{pick(locale,`称号：${titleFor(meta.mastery[job]??0)} ／ 熟練度 ${meta.mastery[job]??0}`,`Title: ${["Rookie Explorer","Mine Adept","Depth Regular","Beyond the Vistas"][(meta.mastery[job]??0)>=30?3:(meta.mastery[job]??0)>=15?2:(meta.mastery[job]??0)>=5?1:0]} / Mastery ${meta.mastery[job]??0}`)}</small>{meta.grave&&<small className="grave-note">{pick(locale,`墓標：地下${meta.grave.floor}階に遺品が残されている`,`Grave: lost gear remains on Floor ${meta.grave.floor}`)}</small>}<button className="primary start" onClick={start}>{translate(locale,"start.descend")}</button></details>{availableDescentFloor>1&&<label className="descent-checkpoint">{pick(locale,"奈落降下の着地点","Abyss Descent landing")}<select value={descentLanding} onChange={event=>setDescentChoice(Number(event.target.value))}>{descentCheckpointOptions(availableDescentFloor).map(floor=><option key={floor} value={floor}>{pick(locale,`地下${floor}階`,`Floor ${floor}`)}</option>)}</select></label>}<button className="descent-entry" disabled={!canBeginDescent} onClick={()=>beginDescent()}><span>{pick(locale,"奈落降下","Abyss Descent")}</span><small>{availableDescentFloor===1?pick(locale,"階層主を倒すと開く","Defeat a boss to unlock"):!meta.unlocked.includes(job)?pick(locale,"通常で解放済みの職業を選択","Choose a normally unlocked job"):pick(locale,`風喰い傘で地下${descentLanding}階へ`,`Glide to Floor ${descentLanding}`)}</small></button><small className="descent-note">{availableDescentFloor===1?pick(locale,"最初の階層主を倒すと、短い降下ゲームで安全地点まで戻れるようになります。","Defeat your first boss to unlock a short descent game back to a safe depth."):pick(locale,"障害物を避けて成功すると、貸与装備で安全地点から再開できます。降下ルートの結果は総合ランキングに載りません。","Clear the obstacle course to resume from a safe depth with loaned gear. Descent-route runs are excluded from the global ranking.")}</small>{publicSite&&<button className="ranking-entry" onClick={openRanking}>{translate(locale,"start.ranking")}</button>}<button className="test-entry" onClick={()=>setShowTestRecord(true)}>{translate(locale,"start.testRecord")}</button><button className="test-mode-entry" aria-label={pick(locale,"テストモードを開く","Open test mode")} title={pick(locale,"テストモード","Test mode")} aria-expanded={testGate} onClick={()=>setTestGate(!testGate)}>T</button>{testGate&&<div className="test-gate"><label>{pick(locale,"パスワード","Password")}<input type="password" value={testPassword} onChange={e=>setTestPassword(e.target.value)} placeholder={pick(locale,"開発用","Developer")}/></label><label>{pick(locale,"開始階","Start floor")}<input type="number" min="1" max="100" value={testFloor} onChange={e=>setTestFloor(Number(e.target.value))}/></label><button className="primary" onClick={startTest}>{pick(locale,"最強状態で開始","Start Overpowered")}</button><button onClick={startTestNormal}>{pick(locale,"初期状態で開始","Start at Level 1")}</button><small>{testPassword&&testPassword!=="HYAKKEI100"?pick(locale,"パスワードが違います","Incorrect password"):pick(locale,"階層ジャンプ、全職業、最強状態、初期状態テストが有効になります","Enables all jobs, max power, and Level 1 test")}</small></div>}</div>
     </section>:paused?<section className="quick-start resume-panel">
       <p>{pick(locale,`地下${run.floor}階・${run.name}の冒険`,`${run.name} · Floor ${run.floor}`)}</p>
-      <button className="primary" onClick={()=>setPaused(false)}>{pick(locale,"続きから","Continue")}</button>
+      <button className="primary" onClick={()=>{if(sound.music||sound.effects)void unlockAudio();setPaused(false);}}>{pick(locale,"続きから","Continue")}</button>
       <button onClick={()=>setConfirmAbandon(true)}>{pick(locale,"冒険を諦める","Abandon Run")}</button>
     </section>:<>
       <section className="game-layout"><div className="game-card"><div className="floor-head"><span>{pick(locale,"地下","Floor")} <b>{run.floor}</b>{locale==="ja"&&" 階"}</span><span className="depth-region"><b>{depthTheme.mark} {depthTheme.name}</b><small>{jobText(locale,run.job,"name")}・{run.name}</small></span><span>{pick(locale,"得点","Score")} {score(run).toLocaleString()}</span></div>
@@ -610,7 +655,7 @@ function Game(){
       {run.phase==="recoveryChoice"&&<div className="overlay"><div className="modal choice relic-choice"><span className="modal-kicker">GRAVE RECOVERY</span><h2>{pick(locale,"遺品を1つ回収","Recover One Lost Item")}</h2><p>{pick(locale,"持ち帰れるのは一品だけだ。","Only one item can be reclaimed.")}</p>{run.inventory.length>=8&&<div className="recovery-full"><p>{pick(locale,"持ち物がいっぱいです。不要な品を1つ捨てると回収できます。","Inventory full. Discard one item to reclaim your gear.")}</p>{run.inventory.map(item=><button key={item.uid} onClick={()=>discard(item.uid)}>{displayGearName(locale,item)} · {pick(locale,"捨てる","Discard")}</button>)}</div>}<div className="relic-offers">{run.recovery.map(item=><button key={item.uid} disabled={run.inventory.length>=8} onClick={()=>{const next=recoverGraveItem(run,item.uid);if(next===run)return;setRun(next);setMeta(current=>({...current,grave:null}));}}><b>{displayGearName(locale,item)}</b><small>{pick(locale,"装備として持ち物へ戻す","Return it to your inventory")}</small></button>)}</div></div></div>}
       {run.phase==="ending"&&<div className="overlay"><div className="modal choice ending"><span className="modal-kicker">THE HUNDREDTH VISTA</span><h2>{pick(locale,"地下百景、踏破","The Hundred Vistas Conquered")}</h2><p>{pick(locale,"百の景色は静まり、あなたの足音だけが地上へ続く。","The hundred vistas fall silent. Only your footsteps climb toward the surface.")}<br/>{pick(locale,"失った者たちの灯が、帰り道を照らしている。","The lights of the lost illuminate your way home.")}</p><strong>{pick(locale,"「百景を越えた者」","“Beyond the Vistas”")}</strong><button className="primary" onClick={()=>finish("clear")}>{pick(locale,"地上へ帰る","Return to the Surface")}</button></div></div>}
     </>}
-    <footer>{pick(locale,"操作：タップ・クリック / 矢印キー / WASD / 画面の十字キー　・　戦闘：1 攻撃 / 2 防御 / 3・4 技 / 5・I 道具 / Q 薬 / E 爆裂石 / R 逃走　・　冒険中は自動保存","Move: tap/click / arrows / WASD / pad · Battle: 1 Attack / 2 Guard / 3–4 Skills / 5 or I Items / Q Potion / E Blast Stone / R Flee · Auto-save enabled")}　<button onClick={()=>setShowBestiary(true)}>{pick(locale,"モンスター","Monsters")} {MONSTER_CATALOG.filter(monster=>Object.prototype.hasOwnProperty.call(meta.bestiary,monster.id)).length}/100</button><button onClick={()=>setShowItemList(true)}>{pick(locale,"アイテム","Items")} 100</button><button onClick={resetGuides}>{pick(locale,"案内をもう一度","Replay Guide")}</button>{run?.testMode&&<><button onClick={()=>jumpTestFloor(run.floor,true)}>TEST: {pick(locale,"最強化","MAX POWER")}</button><button onClick={()=>{const value=window.prompt(pick(locale,"移動先の階層（1〜100）","Destination floor (1–100)"),String(run.floor));if(value!==null)jumpTestFloor(Number(value));}}>TEST: {pick(locale,"階層ジャンプ","FLOOR JUMP")}</button></>}<small className="analytics-note">{pick(locale,"匿名のアクセス集計を使用しています","Anonymous web analytics enabled")}</small></footer>
+    <footer>{pick(locale,"操作：タップ・クリック / 矢印キー / WASD / 画面の十字キー　・　戦闘：1 攻撃 / 2 防御 / 3・4 技 / 5・I 道具 / Q 薬 / E 爆裂石 / R 逃走　・　冒険中は自動保存","Move: tap/click / arrows / WASD / pad · Battle: 1 Attack / 2 Guard / 3–4 Skills / 5 or I Items / Q Potion / E Blast Stone / R Flee · Auto-save enabled")}　<button onClick={()=>setShowBestiary(true)}>{pick(locale,"モンスター","Monsters")} {MONSTER_CATALOG.filter(monster=>Object.prototype.hasOwnProperty.call(meta.bestiary,monster.id)).length}/100</button><button onClick={()=>setShowItemList(true)}>{pick(locale,"アイテム","Items")} 100</button><button onClick={resetGuides}>{pick(locale,"案内をもう一度","Replay Guide")}</button>{run?.testMode&&<><button onClick={()=>jumpTestFloor(run.floor,true)}>TEST: {pick(locale,"最強化","MAX POWER")}</button><button onClick={()=>{const value=window.prompt(pick(locale,"移動先の階層（1〜100）","Destination floor (1–100)"),String(run.floor));if(value!==null)jumpTestFloor(Number(value));}}>TEST: {pick(locale,"階層ジャンプ","FLOOR JUMP")}</button></>}{publicSite&&<small className="analytics-note">{pick(locale,"匿名のアクセス集計を使用しています","Anonymous web analytics enabled")}</small>}</footer>
     {run&&!paused&&atIntroExit(run)&&<div className="overlay">
       <section className="modal choice" role="dialog" aria-modal="true" aria-labelledby="intro-complete">
         <h2 id="intro-complete">{pick(locale,"地下3階、突破！","Floor 3 cleared!")}</h2>

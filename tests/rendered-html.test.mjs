@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
+import {runInNewContext} from "node:vm";
 const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 test("server-renders the published game shell",async()=>{
  const url=new URL("../dist/server/index.js",import.meta.url);url.searchParams.set("test",process.pid+"-"+Date.now());
  const {default:worker}=await import(url.href),response=await worker.fetch(new Request("http://localhost/",{headers:{accept:"text/html"}}),{ASSETS:{fetch:async()=>new Response("Not found",{status:404})}},{waitUntil(){},passThroughOnException(){}});
- assert.equal(response.status,200);const html=await response.text();assert.match(html,/<html lang="ja">/);assert.match(html,/地下百景/);assert.doesNotMatch(html,/codex-preview|react-loading-skeleton/);
+ assert.equal(response.status,200);const html=await response.text();assert.match(html,/<html lang="ja">/);assert.match(html,/地下百景/);assert.doesNotMatch(html,/codex-preview|react-loading-skeleton|static\.cloudflareinsights\.com|webgame\.jp\/in\//);
 });
 test("UI calls the shared tested battle, reward, save and checkpoint rules",async()=>{
  const page=await read("app/page.tsx");
@@ -31,9 +32,34 @@ test("retains title assets, compact gauges, archives, keyboard controls and guar
 test("keeps the English route and analytics separate from offline game assets",async()=>{
  assert.match(await read("app/en/page.tsx"),/export \{ default \} from "\.\.\/page"/);
  const layout=await read("app/layout.tsx"),sw=await read("public/sw.js"),exporter=await read("scripts/build-github-pages.mjs");
- assert.match(layout,/static\.cloudflareinsights\.com/);assert.match(layout,/manifest\.webmanifest/);
+ assert.doesNotMatch(layout,/static\.cloudflareinsights\.com/);assert.match(layout,/ranking-config\.js/);assert.match(layout,/manifest\.webmanifest/);
  assert.match(sw,/url\.pathname === "\/ranking-config\.js"/);assert.match(sw,/await cache\.put/);
  assert.match(exporter,/assetPaths/);assert.match(exporter,/createHash/);assert.match(exporter,/CORE_URLS/);
+});
+test("only the canonical production site configures ranking and analytics",async()=>{
+ const config=await read("public/ranking-config.js"),page=await read("app/page.tsx");
+ const open=origin=>{
+  const added=[],window={location:{origin}},document={
+   createElement:tag=>({tag,setAttribute(name,value){this[name]=value;}}),head:{appendChild:node=>added.push(node)},
+  };
+  runInNewContext(config,{window,document});
+  return {window,added};
+ };
+ for(const url of ["http://127.0.0.1:48732","https://preview.example","http://chika-hyakkei.github.io","https://chika-hyakkei.github.io.example"]){
+  const preview=open(url);
+  assert.equal(preview.window.__CHIKA_PUBLIC_SITE__,false);
+  assert.equal(preview.window.__CHIKA_RANKING_API_URL__,"");
+  assert.equal(preview.added.length,0);
+ }
+ const prod=open("https://chika-hyakkei.github.io");
+ assert.equal(prod.window.__CHIKA_PUBLIC_SITE__,true);
+ assert.equal(prod.window.__CHIKA_RANKING_API_URL__,"https://chika-hyakkei-ranking.chika-hyakkei.workers.dev");
+ assert.equal(prod.added.length,1);
+ assert.equal(prod.added[0].tag,"script");
+ assert.equal(prod.added[0].type,"module");
+ assert.equal(prod.added[0].src,"https://static.cloudflareinsights.com/beacon.min.js");
+ assert.equal(typeof JSON.parse(prod.added[0]["data-cf-beacon"]).token,"string");
+ assert.match(page,/publicSite&&<a className="webgame-vote"/);
 });
 test("publication checks the types and full regression suite before uploading",async()=>{
  const workflow=await read(".github/workflows/deploy-pages.yml");

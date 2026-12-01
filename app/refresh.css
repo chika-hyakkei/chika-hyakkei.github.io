@@ -133,6 +133,7 @@
   border: 1px solid #697478;
 }
 .sound-settings label { display: flex; align-items: center; gap: 8px; }
+.preview-note { margin: 4px 0 12px; color: #bfcbc6; font-size: .74rem; }
 .shop-inventory { text-align: left; margin: 12px 0; }
 .shop-inventory summary { cursor: pointer; padding: 12px 6px; }
 .shop-inventory ul { display: grid; gap: 8px; padding: 4px 0; list-style: none; }
