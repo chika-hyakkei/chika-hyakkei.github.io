@@ -3,6 +3,17 @@ export type UpdateNote = UpdateCopy & { date: string; en?: UpdateCopy };
 
 /** タイトル画面は最新1件だけ表示し、全件は更新履歴画面で読む。 */
 export const UPDATE_NOTES: UpdateNote[] = [
+  {date:"2026.12.02",title:"0.2 Beta 5｜回復の一手",summary:"薬を使う前に、被弾後のHPが分かります。魔法使いの読み合いも刷新。",details:[
+    "薬の回復量、敵の一手の後に残るHP、回復しても危険な状況を表示",
+    "火球は再生を止め、氷結は通常攻撃を止める。強攻撃を防いでMP1回復",
+    "スマホ幅では戦闘をスクロールしてもHPとMPを表示",
+    "職業の熟練度8で、出発時に剣または旅装を1点借りられる",
+  ],en:{title:"0.2 Beta 5 · A Moment to Heal",summary:"See your HP after the next hit before spending a Potion. Mage spells have sharper roles.",details:[
+    "Preview healing, remaining HP, and lethal hits before using a Potion.",
+    "Fireball stops regeneration; Icebind stops normal hits. Guarding heavy hits restores 1 MP.",
+    "HP and MP stay visible while scrolling in mobile combat.",
+    "Mastery 8 unlocks a loaned sword or coat at the start of a normal run.",
+  ]}},
   { date:"2026.12.02", title:"0.2 Beta 4｜武器と魔物の相性", summary:"斬撃・打撃・刺突、土地ごとの魔物と武器、階層主の図鑑を追加。", details:[
     "武器の攻撃タイプで敵の弱点や耐性を突ける",
     "10階帯ごとに代表の魔物と店の名物武器が変わる",

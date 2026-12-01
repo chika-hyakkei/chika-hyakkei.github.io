@@ -15,7 +15,7 @@ export function englishGameNotice(run:Run):string|null {
     notice.impact?impactText[notice.impact]:"",
     notice.healing?"Recovered "+notice.healing+" HP.":"",notice.enemyHealing?"Enemy recovered "+notice.enemyHealing+" HP.":"",
     notice.mpChange?"MP "+(notice.mpChange>0?"+":"")+notice.mpChange+".":"",
-    notice.enemyIntent?"Enemy action: "+intentNames[notice.enemyIntent]+".":"",
+    notice.enemyIntent?"Enemy action: "+intentNames[notice.enemyIntent]+(notice.interrupted?" (stopped).":"."):"",
     notice.victory?"Enemy defeated!":"",notice.dead?"You fell.":"",
     notice.status.length?"Ailments: "+notice.status.join(", ")+".":"",
     run.battle?"Next: "+intentNames[run.battle.intent]+".":""].filter(Boolean).join(" ");

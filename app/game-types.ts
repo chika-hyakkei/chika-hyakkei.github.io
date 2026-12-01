@@ -4,7 +4,7 @@ import type { JobKey } from "../shared/jobs";
 import type { HeroColor } from "./wardrobe";
 export type { JobKey } from "../shared/jobs";
 export type CombatImpact = "weak" | "resisted" | "reflected" | "absorbed" | "missed";
-export type GameNotice = { type: "chest"; category: string; itemId?: string; amount?: number; converted?: boolean } | { type: "combat"; command: string; impact?: CombatImpact; enemyIntent?: EnemyIntent; playerDamage: number; enemyDamage: number; healing: number; enemyHealing: number; mpChange: number; status: StatusKind[]; victory: boolean; dead: boolean } | { type: "message"; en: string };
+export type GameNotice = { type: "chest"; category: string; itemId?: string; amount?: number; converted?: boolean } | { type: "combat"; command: string; impact?: CombatImpact; interrupted?: boolean; enemyIntent?: EnemyIntent; playerDamage: number; enemyDamage: number; healing: number; enemyHealing: number; mpChange: number; status: StatusKind[]; victory: boolean; dead: boolean } | { type: "message"; en: string };
 export type Phase = "explore" | "battle" | "shop" | "bossChoice" | "relicChoice" | "recoveryChoice" | "ending";
 export type Point = { x: number; y: number };
 export type Tile = "#" | "." | ">" | "$" | "S";

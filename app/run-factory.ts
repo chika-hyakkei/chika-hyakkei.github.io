@@ -1,7 +1,21 @@
-import { generateFloor, stats, JOBS, descentLoanedEquipment } from "./game-rules.ts";
+import { generateFloor, stats, JOBS, descentLoanedEquipment, gear } from "./game-rules.ts";
 import { descentStartingLevel, descentTargetFloor } from "./descent.ts";
 import type { Run, JobKey, Meta } from "./game-types.ts";
 import type { QuestKey } from "./i18n.ts";
+
+export const STARTING_KITS=[
+  {id:"classic",itemId:null,ja:"身軽に出発",en:"Travel light"},
+  {id:"blade",itemId:"w2-1",ja:"貸し出しの剣",en:"Loaned sword"},
+  {id:"coat",itemId:"a1-1",ja:"貸し出しの旅装",en:"Loaned coat"},
+] as const;
+export type StartingKit=typeof STARTING_KITS[number]["id"];
+export const STARTING_KIT_MASTERY=8;
+export function withStartingKit(run:Run,kit:StartingKit,mastery:number):Run{
+  if(kit==="classic"||mastery<STARTING_KIT_MASTERY||run.floor!==1||run.level!==1||run.intro||run.kills||run.nextUid!==1||run.phase!=="explore"||run.testMode||run.route!=="normal")return run;
+  const item=gear.find(candidate=>candidate.id===STARTING_KITS.find(option=>option.id===kit)?.itemId);
+  if(!item||item.tier!==1||Object.values(run.equipment).some(Boolean))return run;
+  return {...run,nextUid:run.nextUid+1,equipment:{...run.equipment,[item.kind]:{...item,uid:run.nextUid,loaned:true}}};
+}
 export function createRun(job:JobKey,floor:number,seed:number,name="ナナシ",runId="run-"+seed,intro=false):Run{
   const dungeon=generateFloor(floor,seed,intro),base=JOBS[job];
   return {runId,chestsOpened:0,intro:intro&&floor<=3,name,job,phase:"explore",floor,level:1,exp:0,hp:base.hp,mp:base.mp,gold:0,totalGold:0,kills:0,bosses:0,nextUid:1,

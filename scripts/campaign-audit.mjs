@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { JOB_IDS } from "../shared/jobs.ts";
-import { createRun } from "../app/run-factory.ts";
+import { createRun, STARTING_KITS, STARTING_KIT_MASTERY, withStartingKit } from "../app/run-factory.ts";
 import { descendTo, stepDungeon } from "../app/exploration.ts";
 import { buyFromMerchant, equipFromBag, inventoryBlocksGear, merchantOffers, sellToMerchant } from "../app/shop-rules.ts";
 import { atIntroExit, firstDescentRewards, relicOffers, SKILL_COSTS, stats, supplyUnavailableReason, W } from "../app/game-rules.ts";
@@ -142,9 +142,9 @@ export function survivesPotionTurn(run){
  return !reply.death&&reply.run.hp>0;
 }
 
-export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false}={}){
+export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic"}={}){
  const build=builds[buildName];
- let run=createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro);
+ let run=withStartingKit(createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro),starterKit,STARTING_KIT_MASTERY);
  let steps=0,turns=0,encounters=0,shopVisits=0,cause=null,lastAction=null,shopped=false,visits=new Map();
  let floorChestStart=0,resourceLessTurns=0,waitMs=0,turnsInBattle=0;
  let finalFight=false,finalPhaseTwo=false;
@@ -227,6 +227,8 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
 export function runCampaignAudit(seeds=1000,options={}){
  const jobs=options.jobs??JOB_IDS,loadouts=options.builds??Object.keys(builds),tactics=options.tactics??[false,true];
  const seedOffset=options.seedOffset??0;
+ const starterKit=options.starterKit??"classic";
+ if(!STARTING_KITS.some(option=>option.id===starterKit)||options.intro&&starterKit!=="classic")throw new RangeError("Choose classic, blade, or coat; starter loans are disabled for --intro.");
  if(!Number.isSafeInteger(seeds)||seeds<1||!Number.isSafeInteger(seedOffset)||seedOffset<0||seedOffset+seeds>0xffffffff)
   throw new RangeError("Use a positive --seeds value and a non-negative --seed-offset within the 32-bit seed range.");
  const cohorts=[];
@@ -258,7 +260,7 @@ export function runCampaignAudit(seeds=1000,options={}){
   }
   cohorts.push(row);
  }
- return {kind:"production-campaign-audit",seeds,seedOffset,trials:seeds*cohorts.length,intro:Boolean(options.intro),
+ return {kind:"production-campaign-audit",seeds,seedOffset,trials:seeds*cohorts.length,intro:Boolean(options.intro),starterKit,
   route:"Production map movement, combat, drops, shops and floor transitions; deterministic bot decisions. Timing assumes 0.29 s/move and 0.8 s/decision plus animation.",
   cohorts};
 }
@@ -266,7 +268,7 @@ export function runCampaignAudit(seeds=1000,options={}){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const option=(name)=>process.argv.find(arg=>arg.startsWith(`--${name}=`))?.split("=")[1];
  const seeds=Number(option("seeds")??100);
- const report=runCampaignAudit(seeds,{seedOffset:Number(option("seed-offset")??0),intro:process.argv.includes("--intro"),jobs:option("job")?[option("job")]:undefined});
+ const report=runCampaignAudit(seeds,{seedOffset:Number(option("seed-offset")??0),intro:process.argv.includes("--intro"),starterKit:option("starter"),jobs:option("job")?[option("job")]:undefined});
  const summaries=[false,true].map(readWarnings=>{
   const cohorts=report.cohorts.filter(row=>row.readWarnings===readWarnings);
   const total=cohorts.reduce((sum,row)=>sum+row.trials,0);
