@@ -21,6 +21,14 @@ export const descentTargetFloor = (safeFloor: number) => {
   const floor = Math.floor(Number(safeFloor) || 1);
   return floor >= 11 ? clamp(Math.floor((floor - 1) / 10) * 10 + 1, 11, 91) : 1;
 };
+export function descentCheckpointOptions(maxSafeFloor:number):number[]{
+  const latest=descentTargetFloor(maxSafeFloor);
+  return Array.from({length:(latest-1)/10},(_,index)=>11+index*10);
+}
+export function descentLandingFloor(maxSafeFloor:number,selected:number):number{
+  const options=descentCheckpointOptions(maxSafeFloor);
+  return options.includes(selected)?selected:options.at(-1)??1;
+}
 // Loan values are tested against the same stats/enemy rules as the main game.
 export const descentStartingLevel = (floor: number) => clamp(Math.ceil(descentTargetFloor(floor) * 1.65), 1, 151);
 export const descentLoanTier = (floor: number) => clamp(Math.ceil(descentTargetFloor(floor) / 20), 1, 5);

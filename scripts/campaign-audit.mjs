@@ -3,7 +3,7 @@ import { JOB_IDS } from "../shared/jobs.ts";
 import { createRun, STARTING_KITS, STARTING_KIT_MASTERY, withStartingKit } from "../app/run-factory.ts";
 import { descendTo, stepDungeon } from "../app/exploration.ts";
 import { buyFromMerchant, equipFromBag, inventoryBlocksGear, merchantOffers, sellToMerchant } from "../app/shop-rules.ts";
-import { atIntroExit, firstDescentRewards, relicOffers, SKILL_COSTS, stats, supplyUnavailableReason, W } from "../app/game-rules.ts";
+import { atIntroExit, firstDescentRewards, relicOffers, SKILL_COSTS, stats, supplyUnavailableReason, SUPPLY_IDS, W } from "../app/game-rules.ts";
 import { forecastEnemyTurn, resolveBattleAction, resolveEnemyTurn, resolveSupply } from "../app/battle-engine.ts";
 import { ENEMY_IMPACT_DELAY_MS, PLAYER_IMPACT_DELAY_MS } from "../app/battle-presentation.ts";
 
@@ -94,7 +94,7 @@ function actionFor(run,readWarnings,lastAction){
  if(skill2)actions.push("skill2");
  if(run.potions&&(run.hp<maxHp||run.statuses.length))actions.push("potion");
  if(run.bombs)actions.push("bomb");
- for(const supply of ["c2","c4","c5","c6","c7","c8","c9","c10"]){
+ for(const supply of SUPPLY_IDS){
   if(!supplyUnavailableReason(run,supply)&&(supply!=="c7"||weak))actions.push(supply);
  }
  let best="attack",bestScore=-Infinity;
@@ -142,6 +142,15 @@ export function survivesPotionTurn(run){
  return !reply.death&&reply.run.hp>0;
 }
 
+export function survivesSupplyTurn(run,id){
+ if(supplyUnavailableReason(run,id))return false;
+ const result=resolveSupply(run,id);
+ if(result.death||result.run.hp<=0||result.run.supplies[id]===run.supplies[id])return false;
+ const pending=result.run.pendingEnemyTurn;
+ return !pending||!resolveEnemyTurn({...result.run,pendingEnemyTurn:null},pending.battle,pending.message,pending.skip).death;
+}
+const supplyMetrics=()=>Object.fromEntries(SUPPLY_IDS.map(id=>[id,{found:0,used:0,heldOnDeath:0,usableOnDeath:0,couldSurviveWithoutPotion:0}]));
+
 export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic"}={}){
  const build=builds[buildName];
  let run=withStartingKit(createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro),starterKit,STARTING_KIT_MASTERY);
@@ -149,6 +158,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
  let floorChestStart=0,resourceLessTurns=0,waitMs=0,turnsInBattle=0;
  let finalFight=false,finalPhaseTwo=false;
  const potionFlow={fromChests:0,fromShops:0,used:0,emptyButPotionCouldSurvive:0,heldAndPotionCouldSurvive:0};
+ const supplyFlow=supplyMetrics();
  const reached={1:{level:1,hp:run.hp,potions:1}}, defeatedBosses=[];
  for(let event=0;event<20000;event++){
   const previousFloor=run.floor,previousPhase=run.phase;
@@ -162,8 +172,10 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    if(!next){cause="unreachable";break;}
    visits.set(key(run.player),(visits.get(key(run.player))??0)+1);
    const stock=run.potions;
+   const pack=run.supplies;
    run=stepDungeon(run,...next);
    potionFlow.fromChests+=Math.max(0,run.potions-stock);
+   if(pack!==run.supplies)for(const id of SUPPLY_IDS)supplyFlow[id].found+=Math.max(0,(run.supplies[id]??0)-(pack[id]??0));
    steps++;
    if(run.phase==="battle"){encounters++;lastAction=null;turnsInBattle=0;}
   }else if(run.phase==="shop"){
@@ -182,6 +194,13 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    const before=run;
    const noteDeath=(death)=>{
     cause=death.cause;
+    for(const id of SUPPLY_IDS){
+     if(!before.supplies[id])continue;
+     supplyFlow[id].heldOnDeath++;
+     if(supplyUnavailableReason(before,id))continue;
+     supplyFlow[id].usableOnDeath++;
+     if(!before.potions&&action!==id&&survivesSupplyTurn(before,id))supplyFlow[id].couldSurviveWithoutPotion++;
+    }
     if(action!=="potion"&&survivesPotionTurn(before)){
      if(before.potions)potionFlow.heldAndPotionCouldSurvive++;
      else potionFlow.emptyButPotionCouldSurvive++;
@@ -191,6 +210,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    lastAction=action;
    const outcome=action.startsWith("c")?resolveSupply(run,action):resolveBattleAction(run,action);
    run=outcome.run;
+   if(action.startsWith("c"))supplyFlow[action].used+=(before.supplies[action]??0)-(run.supplies[action]??0);
    potionFlow.used+=Math.max(0,before.potions-run.potions);
    turns++;
    waitMs+=PLAYER_IMPACT_DELAY_MS;
@@ -221,7 +241,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
  const cleared=run.phase==="ending"&&defeatedBosses.includes(100);
  return {seed,job,build:buildName,readWarnings,intro,floor:run.floor,cleared,cause:cleared?null:cause??"step_limit",
   reached,defeatedBosses,steps,turns,encounters,shopVisits,opened:run.chestsOpened,resourceLessTurns,
-  potions:run.potions,potionFlow,level:run.level,hp:run.hp,finalFight,finalPhaseTwo,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
+  potions:run.potions,potionFlow,supplyFlow,level:run.level,hp:run.hp,finalFight,finalPhaseTwo,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
 }
 
 export function runCampaignAudit(seeds=1000,options={}){
@@ -234,13 +254,14 @@ export function runCampaignAudit(seeds=1000,options={}){
  const cohorts=[];
  for(const readWarnings of tactics)for(const job of jobs)for(const build of loadouts){
   const row={job,build,readWarnings,trials:seeds,clears:0,reached:{},deaths:{},failuresByFloor:{},deathsWithoutPotion:0,resourceLessTurns:0,
-   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0,finalFights:0,finalPhasesTwo:0,potionFlow:{}};
+   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0,finalFights:0,finalPhasesTwo:0,potionFlow:{},supplyFlow:supplyMetrics()};
   for(let i=1;i<=seeds;i++){
    const result=simulateCampaign(Math.imul(i+seedOffset,0x9e3779b1)>>>0,job,build,readWarnings,options);
    row.clears+=Number(result.cleared);
    row.finalFights+=Number(result.finalFight);
    row.finalPhasesTwo+=Number(result.finalPhaseTwo);
    for(const [key,count] of Object.entries(result.potionFlow))row.potionFlow[key]=(row.potionFlow[key]??0)+count;
+   for(const id of SUPPLY_IDS)for(const [key,count] of Object.entries(result.supplyFlow[id]))row.supplyFlow[id][key]+=count;
    if(result.cause){
     row.deaths[result.cause]=(row.deaths[result.cause]??0)+1;
     row.failuresByFloor[result.floor]=(row.failuresByFloor[result.floor]??0)+1;
@@ -286,6 +307,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     for(const [key,count] of Object.entries(row.potionFlow))totals[key]=(totals[key]??0)+count;
     return totals;
    },{}),
+   supplyFlow:cohorts.reduce((totals,row)=>{
+    for(const id of SUPPLY_IDS)for(const [key,count] of Object.entries(row.supplyFlow[id]))totals[id][key]+=count;
+    return totals;
+   },supplyMetrics()),
    causes:cohorts.reduce((totals,row)=>{
     for(const [reason,count] of Object.entries(row.deaths))totals[reason]=(totals[reason]??0)+count;
     return totals;

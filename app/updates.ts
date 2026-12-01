@@ -3,6 +3,15 @@ export type UpdateNote = UpdateCopy & { date: string; en?: UpdateCopy };
 
 /** タイトル画面は最新1件だけ表示し、全件は更新履歴画面で読む。 */
 export const UPDATE_NOTES: UpdateNote[] = [
+  {date:"2026.12.02",title:"0.2 Beta 6｜道具袋と再挑戦",summary:"戦闘の手元で道具を確認。安全地点への再挑戦も選びやすく。",details:[
+    "道具袋を戦闘の主操作のすぐ下に移し、効果と敵の手番後のHPを予測",
+    "止血布は出血がなくても小回復に使える。回復薬の上限と店の在庫は変更なし",
+    "結果画面から1階に戻る、職業・依頼を選び直す、安全地点の奈落降下を選べる",
+  ],en:{title:"0.2 Beta 6 · Pocket Tools and Retry",summary:"See what each item can do before using it, and choose how to try again.",details:[
+    "Open the item pouch below the main battle actions and preview the next turn.",
+    "Bandages can heal a little without bleeding. Potion limits and stock are unchanged.",
+    "Retry from Floor 1, change class or request, or choose an unlocked Abyss Descent landing.",
+  ]}},
   {date:"2026.12.02",title:"0.2 Beta 5｜回復の一手",summary:"薬を使う前に、被弾後のHPが分かります。魔法使いの読み合いも刷新。",details:[
     "薬の回復量、敵の一手の後に残るHP、回復しても危険な状況を表示",
     "火球は再生を止め、氷結は通常攻撃を止める。強攻撃を防いでMP1回復",

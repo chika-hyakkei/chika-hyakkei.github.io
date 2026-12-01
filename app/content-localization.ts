@@ -46,7 +46,7 @@ const consumables: Array<[string,string]> = [
   ["Thunder Orb","Heavy lightning damage"],
   ["Smoke Bomb","Guaranteed escape from non-boss battles"],
   ["Curse Ward","Cure curse and restore a little HP"],
-  ["Bandage","Cure bleeding and restore a little HP"],
+  ["Bandage","Stops bleeding and heals 12% of max HP (12–24 HP)"],
   ["Star Honey","Restore 10 MP"],
 ];
 const relics: Array<[string,string]> = [

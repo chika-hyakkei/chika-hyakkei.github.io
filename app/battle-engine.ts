@@ -67,6 +67,15 @@ function incomingAttack(run: Run, enemy: BattleEnemy, guard: number, variance: n
   return Math.max(1,Math.floor((enemy.atk*multiplier-defense)*guard*curse*attackScale)+variance);
 }
 
+function hpAfterEnemyTurn(run:Run,enemy:BattleEnemy){
+  const hitMin=incomingAttack(run,enemy,run.guard||1,0),hitMax=incomingAttack(run,enemy,run.guard||1,2);
+  const activeDot=statusDamage(run.statuses);
+  const least=hitMin+activeDot,most=hitMax+activeDot;
+  return {after:[Math.max(0,run.hp-most),Math.max(0,run.hp-least)] as const,
+    enemyCanStrike:hitMax>0,openWindow:(enemy.intent==="guard"||enemy.intent==="charge")&&activeDot===0,
+    danger:least>=run.hp?"fatal":most>=run.hp?"risky":"safe"} as const;
+}
+
 export function forecastEnemyTurn(run:Run) {
   const enemy=run.battle;
   if(!enemy)return null;
@@ -86,10 +95,7 @@ export function forecastPotionUse(run:Run) {
   if(run.phase!=="battle"||!enemy||run.pendingEnemyTurn)return null;
   const potion=preparePotion(run,stats(run).maxHp);
   if(potion.kind!=="use")return potion;
-  const [least,most]=[incomingAttack(potion.run,enemy,run.guard||1,0),incomingAttack(potion.run,enemy,run.guard||1,2)];
-  return {kind:"use" as const,heal:potion.heal,cures:run.statuses.length,after:[Math.max(0,potion.run.hp-most),Math.max(0,potion.run.hp-least)] as const,
-    enemyCanStrike:most>0,openWindow:enemy.intent==="guard"||enemy.intent==="charge",
-    danger:least>=potion.run.hp?"fatal":most>=potion.run.hp?"risky":"safe"} as const;
+  return {kind:"use" as const,heal:potion.heal,cures:run.statuses.length,...hpAfterEnemyTurn(potion.run,enemy)};
 }
 
 function counterDamageFor(run:Run,enemy:BattleEnemy) {
@@ -147,11 +153,81 @@ export function resolveEnemyTurn(g:Run,b:BattleEnemy,message:string,skip=false,g
   return {run:withBattleNotice(g,next,"enemy",b.intent,Boolean(victory),Boolean(death),undefined,interrupted),victory,death};
 }
 
+function supportSupply(run:Run,id:SupplyId){
+  const s=stats(run);
+  const target=id==="c8"?"curse":id==="c9"?"bleed":null;
+  const amount=id==="c9"?Math.min(24,Math.max(12,Math.ceil(s.maxHp*.12))):12;
+  const heal=target?Math.max(0,Math.min(amount,s.maxHp-run.hp)):0;
+  const mpGain=id==="c10"?Math.max(0,Math.min(10,s.maxMp-run.mp)):0;
+  const removed=run.statuses.filter(status=>id==="c2"||status.kind===target).map(status=>status.kind);
+  const next={...run,statuses:run.statuses.filter(status=>!removed.includes(status.kind)),hp:run.hp+heal,mp:run.mp+mpGain};
+  const message=id==="c2"?"万能薬ですべての状態異常を解除した。":target
+    ?`${supplyName(id)}で${removed.length?`${statusName[target]}を解除し、`:""}HPを${heal}回復した。`
+    :`星蜜でMPを${mpGain}回復した。`;
+  return {run:next,heal,mpGain,removed,message};
+}
+
+type AttackSupply="c4"|"c5"|"c6";
+function isAttackSupply(id:SupplyId):id is AttackSupply{return id==="c4"||id==="c5"||id==="c6";}
+const ICE_CHARM_STOP=.35;
+function attackSupply(run:Run,enemy:BattleEnemy,id:AttackSupply){
+  const st=stats(run),bossTactic=enemy.boss?BOSS_TACTICS[run.floor]:undefined,affinityTarget=bossTactic??monsterRecordFor(enemy.catalogId);
+  const trait=affinityTarget.trait,kind=id==="c4"?"fire":id==="c5"?"ice":"lightning";
+  const base=id==="c4"?Math.max(20,Math.ceil(st.atk*.85)+run.floor*2)
+    :id==="c5"?Math.max(18,Math.ceil(st.atk*.7)+Math.ceil(run.floor*1.7)):Math.max(24,st.atk+Math.ceil(run.floor*2.1));
+  if(trait==="fireAbsorb"&&kind==="fire")return {kind:"absorb",value:Math.min(enemy.maxHp-enemy.hp,Math.max(1,Math.ceil(base*.65)))} as const;
+  if(trait==="magicMirror")return {kind:"reflect",value:Math.max(1,Math.ceil(base*.3))} as const;
+  const affinity=damageMultiplierFor(affinityTarget,kind);
+  const guard=enemy.intent==="guard"?(trait==="shell"?.18:trait==="shieldWall"?.25:.55):1;
+  return {kind:"hit",value:Math.max(1,Math.floor(base*affinity*guard)),affinity,guard,stopChance:id==="c5"?ICE_CHARM_STOP:0} as const;
+}
+
+export function forecastSupplyUse(run:Run,id:SupplyId) {
+  const enemy=run.battle;
+  if(run.phase!=="battle"||!enemy||run.pendingEnemyTurn||supplyUnavailableReason(run,id))return null;
+  if(id==="c7")return {kind:"escape"} as const;
+  if(isAttackSupply(id)){
+    const plan=attackSupply(run,enemy,id);
+    if(plan.kind==="reflect")return {...plan,...hpAfterEnemyTurn({...run,hp:Math.max(0,run.hp-plan.value)},enemy)};
+    if(plan.kind==="absorb")return {...plan,...hpAfterEnemyTurn(run,enemy)};
+    return {...plan,defeats:plan.value>=enemy.hp,...hpAfterEnemyTurn(run,enemy)};
+  }
+  const plan=supportSupply(run,id);
+  return {kind:"support",heal:plan.heal,mpGain:plan.mpGain,removed:plan.removed,...hpAfterEnemyTurn(plan.run,enemy)} as const;
+}
+
 export function resolveSupply(g:Run,id:SupplyId,graveItems:OwnedGear[]=[]):BattleResolution{
   let victory:BattleEnemy|null=null,death:FinishDetail|null=null;
   let impact:CombatImpact|undefined;
   const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems);};
-  const act=(g:Run):Run=>{if(!g||g.phase!=="battle"||!g.battle||g.pendingEnemyTurn)return g;const unavailable=supplyUnavailableReason(g,id);if(unavailable)return{...g,message:`${supplyName(id)}は使えない：${unavailable}。`};let b={...g.battle},next={...g,supplies:{...g.supplies,[id]:(g.supplies[id]??1)-1}},message="";const st=stats(g);if(id==="c2")return queueEnemyTurn({...next,statuses:[]},b,"万能薬ですべての状態異常を解除した。");if(id==="c7")return{...next,phase:"explore",battle:null,pendingEnemyTurn:null,enemies:retreatEnemyAfterEscape(g.map,g.player,g.enemies,b.id),message:"煙玉の煙に紛れ、敵を振り切った。"};if(id==="c8"||id==="c9"){const target=id==="c8"?"curse":"bleed",heal=Math.min(12,st.maxHp-g.hp),statuses=g.statuses.filter(status=>status.kind!==target);return queueEnemyTurn({...next,hp:g.hp+heal,statuses},b,`${supplyName(id)}で${statusName[target]}を解除し、HPを${heal}回復した。`);}if(id==="c10"){const recovered=Math.min(10,st.maxMp-g.mp);return queueEnemyTurn({...next,mp:g.mp+recovered},b,`星蜜でMPを${recovered}回復した。`);}const record=monsterRecordFor(b.catalogId),bossTactic=b.boss?BOSS_TACTICS[g.floor]:undefined,trait=bossTactic?.trait??record.trait,affinityTarget=bossTactic??record,damageKind:DamageKind=id==="c4"?"fire":id==="c5"?"ice":"lightning",baseDamage=id==="c4"?Math.max(20,Math.ceil(st.atk*.85)+g.floor*2):id==="c5"?Math.max(18,Math.ceil(st.atk*.7)+Math.ceil(g.floor*1.7)):Math.max(24,st.atk+Math.ceil(g.floor*2.1));let [r,seed]=nextRandom(g.seed);next.seed=seed;if(trait==="fireAbsorb"&&damageKind==="fire"){const absorbed=Math.min(b.maxHp-b.hp,Math.max(1,Math.ceil(baseDamage*.65)));b.hp+=absorbed;impact="absorbed";return queueEnemyTurn(next,b,`${b.name}は火炎瓶を吸収し、HPを${absorbed}回復した！`);}if(trait==="magicMirror"){impact="reflected";const reflected=Math.max(1,Math.ceil(baseDamage*.3)),hp=Math.max(0,g.hp-reflected);if(hp<=0){const deathMessage=`${b.name}の鏡面が${supplyName(id)}を反射。${reflected}の傷で倒れた……`;death={cause:"reflect",intent:b.intent};return{...next,hp:0,battle:b,message:deathMessage};}return queueEnemyTurn({...next,hp},b,`${b.name}の鏡面が${supplyName(id)}を反射。${g.name}は${reflected}の傷！`);}const affinity=damageMultiplierFor(affinityTarget,damageKind),guardScale=b.intent==="guard"?(trait==="shell"?.18:trait==="shieldWall"?.25:.55):1,damage=Math.max(1,Math.floor(baseDamage*affinity*guardScale)),skip=id==="c5"&&r<.35;impact=affinityImpact(affinity);b.hp-=damage;message=`${supplyName(id)}が炸裂し、${damage}の傷！${affinity>1?" 弱点を突いた！":affinity<1?" 耐性に阻まれた。":""}${guardScale<1?" 敵の防御に阻まれた。":""}${skip?" 冷気で敵の動きが止まった！":""}`;if(b.hp<=0)return win(next,b);return queueEnemyTurn(next,b,message,skip);};
+  const act=(g:Run):Run=>{
+    if(g.phase!=="battle"||!g.battle||g.pendingEnemyTurn)return g;
+    const unavailable=supplyUnavailableReason(g,id);
+    if(unavailable)return {...g,message:`${supplyName(id)}は使えない：${unavailable}。`};
+    const b={...g.battle};
+    const next={...g,supplies:{...g.supplies,[id]:(g.supplies[id]??1)-1}};
+    if(id==="c7")return {...next,phase:"explore",battle:null,pendingEnemyTurn:null,enemies:retreatEnemyAfterEscape(g.map,g.player,g.enemies,b.id),message:"煙玉の煙に紛れ、敵を振り切った。"};
+    if(!isAttackSupply(id)){
+      const support=supportSupply(next,id);
+      return queueEnemyTurn(support.run,b,support.message);
+    }
+    const attack=attackSupply(g,b,id);
+    const [roll,seed]=nextRandom(g.seed);next.seed=seed;
+    if(attack.kind==="absorb"){
+      b.hp+=attack.value;impact="absorbed";
+      return queueEnemyTurn(next,b,`${b.name}は火炎瓶を吸収し、HPを${attack.value}回復した！`);
+    }
+    if(attack.kind==="reflect"){
+      impact="reflected";
+      const hp=Math.max(0,g.hp-attack.value),message=`${b.name}の鏡面が${supplyName(id)}を反射。`;
+      if(hp<=0){death={cause:"reflect",intent:b.intent};return {...next,hp:0,battle:b,message:`${message}${attack.value}の傷で倒れた……`};}
+      return queueEnemyTurn({...next,hp},b,`${message}${g.name}は${attack.value}の傷！`);
+    }
+    impact=affinityImpact(attack.affinity);b.hp-=attack.value;
+    const skip=roll<attack.stopChance;
+    const message=`${supplyName(id)}が炸裂し、${attack.value}の傷！${attack.affinity>1?" 弱点を突いた！":attack.affinity<1?" 耐性に阻まれた。":""}${attack.guard<1?" 敵の防御に阻まれた。":""}${skip?" 冷気で敵の動きが止まった！":""}`;
+    return b.hp<=0?win(next,b):queueEnemyTurn(next,b,message,skip);
+  };
   const next=act(g);
   return {run:withBattleNotice(g,next,id,undefined,Boolean(victory),Boolean(death),impact),victory,death};
 }
