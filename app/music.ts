@@ -1,12 +1,53 @@
-import { depthThemeForBand } from "./depth-themes";
+import { depthThemeForBand } from "./depth-themes.ts";
 
 export type GameTheme = "dungeon" | "battle" | "boss" | "shop" | "death";
+export const SOUND_KEY="chika-hyakkei-sound-v1";
+export type SoundSettings={music:number;effects:number};
+export const defaultSound:SoundSettings={music:0,effects:0};
+export function normalizeSound(value:unknown):SoundSettings {
+  const settings=value&&typeof value==="object"?value as Partial<SoundSettings>:{};
+  const volume=(level:unknown)=>typeof level==="number"&&Number.isFinite(level)?Math.min(1,Math.max(0,level)):0;
+  return {music:volume(settings.music),effects:volume(settings.effects)};
+}
 
 type Track = { melody: number[]; bass: number[]; chords: number[][]; counter?: number[]; stepMs: number; lead: OscillatorType; heavy?: boolean };
 
-// 既存BGMの主旋律・テンポは維持し、下支えの音だけを追加する。
+const hz=(midi:number)=>midi?440*2**((midi-69)/12):0;
+function score(phrases:number[][],roots:number[],stepMs:number,lead:OscillatorType):Track {
+  return {
+    melody:phrases.flatMap(phrase=>phrase.map(hz)),
+    bass:phrases.flatMap((phrase,i)=>phrase.map((_,step)=>step%4===0?hz(roots[i]):0)),
+    chords:phrases.flatMap((phrase,i)=>Array.from({length:Math.ceil(phrase.length/2)},()=>[hz(roots[i]),hz(roots[i]+7)])),
+    stepMs,lead,
+  };
+}
+
+const openingMotif=[
+  [57,0,60,0,62,0,60,0,57,0,55,0,52,0,0,0],
+  [57,0,60,62,64,0,62,0,60,0,55,0,57,0,0,0],
+];
+const exploration=score([
+  ...openingMotif,
+  [53,0,57,0,60,0,57,0,53,0,55,0,57,0,0,0],
+  [55,0,59,0,62,0,64,0,62,0,59,0,55,0,0,0],
+  [64,0,67,0,69,0,67,0,64,0,62,0,60,0,0,0],
+  [60,0,62,64,65,0,64,0,60,0,57,0,53,0,0,0],
+  [62,0,64,0,67,0,65,0,64,0,62,0,55,0,0,0],
+  [57,0,60,0,62,0,60,0,57,0,52,0,57,0,0,0],
+], [45,45,41,43,48,41,43,45], 245, "triangle");
+const firstBoss=score([
+  [45,45,0,52,57,0,55,52,45,0,48,0,50,52,0,0],
+  [43,43,0,50,55,0,57,53,50,0,48,0,47,43,0,0],
+], [33,31], 140, "square");
+const finalBoss=score([
+  [57,0,60,0,62,62,60,57,64,0,63,0,60,55,0,0],
+  [53,0,56,0,60,60,56,53,65,0,64,0,60,56,0,0],
+  [55,0,59,0,62,62,59,55,67,0,65,0,62,59,0,0],
+  [57,57,60,62,64,0,62,60,57,0,55,0,52,0,0,0],
+], [33,29,31,33], 165, "sawtooth");
+
 const tracks: Record<GameTheme, Track> = {
-  dungeon: { melody: [110,0,165,196,147,0,165,131], bass: [55,0,55,0,49,0,55,0], chords: [[110,131,165],[98,123,147],[87,110,131],[98,123,165]], stepMs: 235, lead: "square" },
+  dungeon: exploration,
   battle: { melody: [82,110,87,123,73,116,92,131,82,104,78,117], bass: [41,41,43,43,37,37,46,46,41,41,39,39], chords: [[82,98,123],[87,104,131],[73,92,116],[82,98,131]], stepMs: 132, lead: "sawtooth" },
   boss: { melody: [82,110,87,123,73,116,92,131,82,104,78,117], bass: [41,41,43,43,37,37,46,46,41,41,39,39], chords: [[82,98,123],[87,104,131],[73,92,116],[82,98,131]], counter: [0,0,123,0,110,0,131,0,98,0,110,0], stepMs: 168, lead: "sawtooth", heavy: true },
   shop: { melody: [220,277,330,277,247,330,277,220], bass: [110,0,139,0,123,0,110,0], chords: [[220,277,330],[247,294,370],[196,247,294],[220,277,330]], stepMs: 190, lead: "square" },
@@ -15,10 +56,18 @@ const tracks: Record<GameTheme, Track> = {
 
 function createBus(context: AudioContext, level: number, echo = .16) {
   const master = context.createGain(), compressor = context.createDynamicsCompressor(), delay = context.createDelay(.4), feedback = context.createGain(), wet = context.createGain();
-  master.gain.value = level; compressor.threshold.value = -22; compressor.knee.value = 14; compressor.ratio.value = 5; compressor.attack.value = .01; compressor.release.value = .18;
+  master.gain.setValueAtTime(0,context.currentTime);
+  master.gain.linearRampToValueAtTime(level,context.currentTime+.08);
+  compressor.threshold.value = -22; compressor.knee.value = 14; compressor.ratio.value = 5; compressor.attack.value = .01; compressor.release.value = .18;
   delay.delayTime.value = .165; feedback.gain.value = .14 + echo * .18; wet.gain.value = echo;
   master.connect(compressor); master.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(wet); wet.connect(compressor); compressor.connect(context.destination);
-  return { master, stop: () => { master.disconnect(); delay.disconnect(); feedback.disconnect(); wet.disconnect(); compressor.disconnect(); } };
+  return { master, stop: () => {
+    const now=context.currentTime;
+    master.gain.cancelScheduledValues(now);
+    master.gain.setValueAtTime(master.gain.value,now);
+    master.gain.linearRampToValueAtTime(0,now+.1);
+    window.setTimeout(()=>{master.disconnect();delay.disconnect();feedback.disconnect();wet.disconnect();compressor.disconnect();},160);
+  } };
 }
 
 function playTone(context: AudioContext, destination: AudioNode, frequency: number, duration: number, level: number, type: OscillatorType, when: number, detune = 0) {
@@ -35,14 +84,15 @@ function lowPulse(context: AudioContext, destination: AudioNode, when: number, l
 
 const shifted = (frequency: number, semitones: number) => frequency ? frequency * Math.pow(2, semitones / 12) : 0;
 
-export function startGameTheme(context: AudioContext, theme: GameTheme, depthBand = 1) {
-  const track = tracks[theme], depth = depthThemeForBand(depthBand), profile = depth.music;
+export function startGameTheme(context: AudioContext, theme: GameTheme, depthBand = 1, volume=1, cursor={step:0}) {
+  const track = theme==="boss"&&depthBand===1?firstBoss:theme==="boss"&&depthBand===10?finalBoss:tracks[theme];
+  const depth = depthThemeForBand(depthBand), profile = depth.music;
   const transpose = theme === "shop" ? Math.round(profile.transpose / 2) : profile.transpose;
   const density = theme === "shop" ? Math.min(2, profile.density) : profile.density;
   const balance = [1, .96, .9, .84][density - 1];
   const masterLevel = theme === "boss" ? .18 : theme === "battle" ? .155 : theme === "shop" ? .145 : .15;
-  const bus = createBus(context, masterLevel, .12 + density * .018);
-  let step = 0, timer = 0, stopped = false;
+  const bus = createBus(context, masterLevel*volume, .12 + density * .018);
+  let step = cursor.step, timer = 0, stopped = false;
   const tick = () => { if (stopped) return; const when = context.currentTime + .03, i = step % track.melody.length, beat = i % 4, rawNote = track.melody[i], note = shifted(rawNote,transpose), bass = shifted(track.bass[i],transpose), trackCounter = track.counter?.[i % track.counter.length]??0, depthInterval = profile.counter[i % profile.counter.length], counter = trackCounter ? shifted(trackCounter,transpose) : rawNote&&depthInterval!==null ? shifted(rawNote,transpose+depthInterval) : 0, chord = track.chords[Math.floor(i / 2) % track.chords.length].map(frequency=>shifted(frequency,transpose)), lap = Math.floor(step / track.melody.length) % 4;
     // 主旋律は保ち、階層帯ごとの音域・音色・対旋律だけを変える。層が増えるほど各音を抑え、総音量を揃える。
     playTone(context,bus.master,note,track.stepMs/1000*.78,.061*balance,theme==="dungeon"?profile.voice:track.lead,when);
@@ -55,13 +105,13 @@ export function startGameTheme(context: AudioContext, theme: GameTheme, depthBan
     if(theme === "shop" && beat===2) playTone(context,bus.master,note*1.5,.075,.021*balance,"sine",when+.06);
     if(profile.pulse&&beat===0&&(theme==="dungeon"||theme==="battle"||theme==="boss")) lowPulse(context,bus.master,when,profile.pulse*balance);
     if(track.heavy && (beat===0 || lap>=2&&beat===2)) lowPulse(context,bus.master,when,(lap>=2 ? .058 : .041)*balance);
-    step++; timer=window.setTimeout(tick,track.stepMs);
+    step++; cursor.step=step; timer=window.setTimeout(tick,track.stepMs);
   };
   tick(); return () => { stopped=true; window.clearTimeout(timer); bus.stop(); };
 }
 
-export function startOpeningTheme(context: AudioContext) {
-  const bus = createBus(context,.18), melody=[0,0,220,0,247,0,262,0,220,0,196,0,0,0,0,0,220,247,262,294,262,247,220,196,247,262,294,330,294,262,247,0,262,294,330,349,330,294,262,247,294,330,392,330,294,262,247,0,330,349,392,440,392,349,330,294,262,294,330,392,349,330,294,0], roots=[110,110,110,110,98,98,98,98,87,87,87,87,98,98,110,110], thirds=[131,131,131,131,123,123,123,123,110,110,110,110,123,123,131,131];
+export function startOpeningTheme(context: AudioContext,volume=1) {
+  const bus = createBus(context,.18*volume), melody=openingMotif.flat().map(hz), roots=[110,110,98,98,110,110,98,110], thirds=[131,131,123,123,131,131,123,131];
   let step=0,timer=0,stopped=false;
   const tick=()=>{if(stopped)return;const when=context.currentTime+.03,i=step%melody.length,note=melody[i],root=roots[Math.floor(i/4)%roots.length],third=thirds[Math.floor(i/4)%thirds.length];
     playTone(context,bus.master,note,.13,.057,"triangle",when);

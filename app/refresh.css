@@ -53,6 +53,17 @@
 .abandon-overlay { z-index: 85; }
 .explore-vitals { display: none; }
 .intro-reward-effect { display: block; margin-top: 6px; font-size: .875rem; }
+.sound-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 0 0 12px;
+  padding: 12px;
+  background: #111c20;
+  border: 1px solid #697478;
+}
+.sound-settings label { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 600px) {
   .battle.modal { max-height: calc(100dvh - 14px); }

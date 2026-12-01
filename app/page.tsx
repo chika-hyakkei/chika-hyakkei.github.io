@@ -3,7 +3,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BOSS_MONSTERS, BOSS_TACTICS, MONSTER_CATALOG, baseIndexForKind, damageMultiplierFor, encodedMonsterKind, monsterForBattle, monsterRecordFor, type DamageKind } from "./monsters";
 import { ITEM_CATALOG, PASSIVE_LABELS, equipmentItems, itemById, type PassiveKey } from "./items";
-import { startGameTheme, startOpeningTheme, type GameTheme } from "./music";
+import { startGameTheme, startOpeningTheme, defaultSound, normalizeSound, SOUND_KEY, type SoundSettings, type GameTheme } from "./music";
 import { TELEMETRY_KEY, emptyTelemetry, normalizeTelemetry, recordFloor, recordRunEnd, recordRunStart, telemetryExport, touchTelemetry, type TestTelemetry } from "./telemetry";
 import { RankingError, flushPendingRankings, loadRanking, rankingAvailable, rankingPlayerId, submitRankingReliably, type RankingEntry } from "./ranking";
 import { finalizeRunViewState } from "./run-end";
@@ -173,9 +173,15 @@ function Game(){
   const [paused,setPaused]=useState(false);
   const [confirmAbandon,setConfirmAbandon]=useState(false);
   const rankingConsent=useRef(false);
+  const [sound,setSound]=useState(defaultSound);
+  const [showAudio,setShowAudio]=useState(false);
+  const [audioUnlocked,setAudioUnlocked]=useState(false);
+  const [audioVisible,setAudioVisible]=useState(true);
+  const effectBus=useRef<GainNode|null>(null);
+  const dungeonCursor=useRef({step:0});
   const [rankingSubmitted,setRankingSubmitted]=useState(false);
   const [recoveryNotice,setRecoveryNotice]=useState("");
-  const [name,setName]=useState(""); const [job,setJob]=useState<JobKey>("warrior"); const [quest,setQuest]=useState<QuestKey>(QUEST_KEYS[0]); const [locale,setLocale]=useState<Locale>("ja"); const [ready,setReady]=useState(false); const [muted,setMuted]=useState(false); const [openingTheme,setOpeningTheme]=useState(false); const [audioUnlocked,setAudioUnlocked]=useState(false); const [newOpeningTheme]=useState(false); const [pendingPurchase,setPendingPurchase]=useState<Gear|"potion"|null>(null); const [battleFx,setBattleFx]=useState<BattleFx>(""); const [enemySlash,setEnemySlash]=useState(false); const [turnStep,setTurnStep]=useState<"idle"|"player"|"enemy">("idle"); const [shownPlayerHp,setShownPlayerHp]=useState<number|null>(null); const [shownEnemyHp,setShownEnemyHp]=useState<number|null>(null); const [showBestiary,setShowBestiary]=useState(false); const [showItemList,setShowItemList]=useState(false); const [showBattleItems,setShowBattleItems]=useState(false); const [confirmReturn,setConfirmReturn]=useState(false); const [testGate,setTestGate]=useState(false); const [testPassword,setTestPassword]=useState(""); const [testFloor,setTestFloor]=useState(1); const [descent,setDescent]=useState<DescentState|null>(null); const audio=useRef<AudioContext|null>(null); const tapMoveId=useRef(0);
+  const [name,setName]=useState(""); const [job,setJob]=useState<JobKey>("warrior"); const [quest,setQuest]=useState<QuestKey>(QUEST_KEYS[0]); const [locale,setLocale]=useState<Locale>("ja"); const [ready,setReady]=useState(false); const [pendingPurchase,setPendingPurchase]=useState<Gear|"potion"|null>(null); const [battleFx,setBattleFx]=useState<BattleFx>(""); const [enemySlash,setEnemySlash]=useState(false); const [turnStep,setTurnStep]=useState<"idle"|"player"|"enemy">("idle"); const [shownPlayerHp,setShownPlayerHp]=useState<number|null>(null); const [shownEnemyHp,setShownEnemyHp]=useState<number|null>(null); const [showBestiary,setShowBestiary]=useState(false); const [showItemList,setShowItemList]=useState(false); const [showBattleItems,setShowBattleItems]=useState(false); const [confirmReturn,setConfirmReturn]=useState(false); const [testGate,setTestGate]=useState(false); const [testPassword,setTestPassword]=useState(""); const [testFloor,setTestFloor]=useState(1); const [descent,setDescent]=useState<DescentState|null>(null); const audio=useRef<AudioContext|null>(null); const tapMoveId=useRef(0);
   const [heroFacing,setHeroFacing]=useState<"front"|"back"|"left"|"right">("front"); const [heroStride,setHeroStride]=useState(false);
   const [guideProgress,setGuideProgress]=useState<GuideProgress>(emptyGuideProgress); const [guideStep,setGuideStep]=useState<GuideStep|null>(null); const [coarsePointer,setCoarsePointer]=useState(false);
   useEffect(()=>{if(!("serviceWorker" in navigator))return;void navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});},[]);
@@ -186,13 +192,57 @@ function Game(){
   useEffect(()=>{if(!ready||!rankingAvailable())return;void flushPendingRankings().then(({sent,remaining,rejected})=>{if(rejected)setRankingStatus(pick(locale,`${rejected}件の形式不正記録を端末へ退避しました。他の記録は送信を継続しています。`,`${rejected} rejected record(s) were kept on this device. Other records can still be sent.`));else if(sent)setRankingStatus(`${sent}件の保留記録を送信しました。`);else if(remaining)setRankingStatus(`${remaining}件の記録を端末に保留しています。`);}).catch(()=>setRankingStatus("通信できないため、終了記録を端末に保留しています。"));},[ready]);
   useEffect(()=>{if(!showRanking)return;if(!rankingAvailable()){setRankingEntries([]);setRankingStatus("ランキングサーバーを準備中です。");return;}setRankingStatus(current=>current.includes("保存")||current.includes("点滅")?current:"読み込み中…");void loadRanking(rankingHighlightId).then(entries=>{setRankingEntries(entries);setRankingStatus(current=>current.includes("保存")||current.includes("点滅")?current:entries.length?"":"まだ記録がありません。最初の一人になろう。");}).catch(error=>setRankingStatus(error instanceof Error?error.message:"ランキングを読み込めませんでした。"));},[showRanking,rankingHighlightId]);
   useEffect(()=>{if(!rankingAvailable())return;let active=true;void loadRanking().then(entries=>{if(active)setTotalLeaders(entries.slice(0,3));}).catch(()=>{if(active)setTotalLeaders([]);});return()=>{active=false;};},[]);
-  const ensureAudio=useCallback(()=>{const C=window.AudioContext||(window as typeof window&{webkitAudioContext:typeof AudioContext}).webkitAudioContext;const c=audio.current??new C();audio.current=c;return c;},[]);
-  const beep=useCallback((f=440,d=.06,volume=.02,type:OscillatorType="square")=>{if(muted)return;const c=ensureAudio();void c.resume();const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(Math.min(volume,SFX_MAX_GAIN),c.currentTime);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+d);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+d);},[muted,ensureAudio]);
-  useEffect(()=>{if(result?.reason==="dead")setOpeningTheme(false);},[result?.reason]);
-  useEffect(()=>{if(!openingTheme||muted||run)return;const c=audio.current;if(!c)return;void c.resume();const master=c.createGain();master.gain.value=.2;master.connect(c.destination);const hz=(m:number)=>440*Math.pow(2,(m-69)/12);const tone=(m:number,d:number,level:number,type:OscillatorType,when:number)=>{if(!m)return;const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=hz(m);g.gain.setValueAtTime(.0001,when);g.gain.exponentialRampToValueAtTime(level,when+.012);g.gain.exponentialRampToValueAtTime(.0001,when+d);o.connect(g);g.connect(master);o.start(when);o.stop(when+d+.02);};const kick=(when:number,power:number)=>{const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(118,when);o.frequency.exponentialRampToValueAtTime(44,when+.1);g.gain.setValueAtTime(power,when);g.gain.exponentialRampToValueAtTime(.0001,when+.12);o.connect(g);g.connect(master);o.start(when);o.stop(when+.13);};const snare=(when:number,power:number)=>{const b=c.createBuffer(1,Math.ceil(c.sampleRate*.07),c.sampleRate),data=b.getChannelData(0),source=c.createBufferSource(),filter=c.createBiquadFilter(),g=c.createGain();for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;source.buffer=b;filter.type="highpass";filter.frequency.value=1200;g.gain.setValueAtTime(power,when);g.gain.exponentialRampToValueAtTime(.0001,when+.07);source.connect(filter);filter.connect(g);g.connect(master);source.start(when);source.stop(when+.08);};const intro=[69,0,72,0,74,0,76,0,74,0,72,0,69,0,0,0,72,0,74,0,76,0,79,0,76,0,74,0,72,0,0,0],rise=[69,72,74,76,74,72,69,72,74,76,79,76,74,72,69,0,72,74,76,81,79,76,74,72,76,74,72,69,67,69,72,74],climax=[81,79,76,74,76,79,81,84,81,79,76,74,72,74,76,79,81,84,86,84,81,79,76,74,79,81,84,81,79,76,74,72],finale=[76,79,81,79,76,74,72,74,79,81,84,81,79,76,74,72,81,84,86,84,81,79,76,74,72,74,76,79,81,79,76,0],melody=[...intro,...rise,...climax,...finale],roots=[45,45,41,43,45,45,48,43,45,45,41,43,45,48,43,45],thirds=[57,60,53,55,57,60,60,55,57,60,53,55,57,60,55,57];let step=0,timer=0,cancelled=false;const tick=()=>{if(cancelled)return;const when=c.currentTime+.03,i=step%128,section=Math.floor(i/32),beat=i%8,root=roots[Math.floor(i/8)],lead=melody[i];tone(lead,.12,section===0 ? .045 : .076,"square",when);if(section>=1&&lead)tone(lead-12,.09,section===3 ? .035 : .019,"triangle",when+.035);if(beat===0||section>=1&&beat===4)tone(root,.25,section===0 ? .04 : .075,"triangle",when);if(section>=1&&beat%2===0)tone(thirds[Math.floor(i/8)],.1,.018,"sine",when);if(section>=2&&beat===2)tone(root+7,.1,.022,"square",when);if(beat===0||section>=2&&beat===4)kick(when,section===0 ? .045 : .085);if(section>=1&&beat===4)snare(when,.045);if(section>=2&&beat%2===0)tone(98,.018,.013,"sawtooth",when);step=(step+1)%128;const delay=section===0 ? 175 : section===1 ? 150 : 125;timer=window.setTimeout(tick,delay);};tick();return()=>{cancelled=true;window.clearTimeout(timer);master.disconnect();};},[openingTheme,muted,run]);
-  useEffect(()=>{const unlock=()=>{void ensureAudio().resume();setAudioUnlocked(true);};window.addEventListener("pointerdown",unlock,{once:true,capture:true});return()=>window.removeEventListener("pointerdown",unlock,true);},[ensureAudio]);
-  useEffect(()=>{if(!audioUnlocked||muted||run)return;const c=ensureAudio();void c.resume();return startOpeningTheme(c);},[audioUnlocked,muted,run,ensureAudio]);
-  const toggleOpeningTheme=()=>{};
+  const ensureAudio=useCallback(()=>{
+    try {
+      const Context=window.AudioContext||(window as typeof window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+      if(!Context)return null;
+      const context=audio.current??new Context();
+      audio.current=context;
+      return context;
+    } catch { return null; }
+  },[]);
+  const unlockAudio=useCallback(()=>{
+    const context=ensureAudio();
+    if(!context)return;
+    void context.resume().then(()=>setAudioUnlocked(true)).catch(()=>{});
+  },[ensureAudio]);
+  useEffect(()=>{
+    try { setSound(normalizeSound(JSON.parse(localStorage.getItem(SOUND_KEY)??"null"))); } catch {}
+    const visibility=()=>setAudioVisible(!document.hidden);
+    document.addEventListener("visibilitychange",visibility);
+    visibility();
+    return ()=>document.removeEventListener("visibilitychange",visibility);
+  },[]);
+  const changeSound=(channel:keyof SoundSettings,value:number)=>{
+    const next={...sound,[channel]:value};
+    if(effectBus.current)effectBus.current.gain.value=next.effects;
+    setSound(next);
+    if(value>0)unlockAudio();
+    try { localStorage.setItem(SOUND_KEY,JSON.stringify(next)); } catch {}
+  };
+  const beep=useCallback((f=440,d=.06,volume=.02,type:OscillatorType="square",delay=0)=>{
+    if(!sound.effects||!audioVisible)return;
+    const context=ensureAudio();
+    if(!context)return;
+    try {
+      void context.resume().catch(()=>{});
+      if(!effectBus.current){
+        effectBus.current=context.createGain();
+        effectBus.current.connect(context.destination);
+      }
+      effectBus.current.gain.value=sound.effects;
+      const t=context.currentTime+delay,osc=context.createOscillator(),gain=context.createGain();
+      osc.type=type;
+      osc.frequency.value=f;
+      gain.gain.setValueAtTime(Math.min(volume,SFX_MAX_GAIN),t);
+      gain.gain.exponentialRampToValueAtTime(.0001,t+d);
+      osc.connect(gain);
+      gain.connect(effectBus.current);
+      osc.onended=()=>{osc.disconnect();gain.disconnect();};
+      osc.start(t);
+      osc.stop(t+d);
+    } catch {}
+  },[sound.effects,audioVisible,ensureAudio]);
   const triggerFx=useCallback((fx:BattleFx)=>{setBattleFx(fx);window.setTimeout(()=>setBattleFx(""),fx==="vanish"?420:260);},[]);
   const [turnAction,setTurnAction]=useState("attack");
   const turnTimers=useRef<number[]>([]),battleInputLocked=useRef(false),endedRunIds=useRef(new Set<string>());
@@ -206,11 +256,24 @@ function Game(){
   useEffect(()=>{if(!battleIdentity||!run?.battle){setShownPlayerHp(null);setShownEnemyHp(null);return;}setShownPlayerHp(run.hp);setShownEnemyHp(run.battle.hp);},[battleIdentity]);
   useEffect(()=>{if(!battleIdentity||run?.hp===undefined)return;const timer=window.setTimeout(()=>setShownPlayerHp(run.hp),ENEMY_IMPACT_DELAY_MS);return()=>window.clearTimeout(timer);},[battleIdentity,run?.hp]);
   useEffect(()=>{if(!battleIdentity||run?.battle?.hp===undefined)return;const timer=window.setTimeout(()=>setShownEnemyHp(run.battle!.hp),PLAYER_IMPACT_DELAY_MS);return()=>window.clearTimeout(timer);},[battleIdentity,run?.battle?.hp]);
-  const chime=useCallback(()=>{beep(659,.08,.035);setTimeout(()=>beep(880,.09,.03),80);setTimeout(()=>beep(1175,.15,.025),165);},[beep]);
-  const victorySfx=useCallback(()=>{beep(98,.11,.035,"sawtooth");setTimeout(()=>beep(131,.12,.03,"square"),85);setTimeout(()=>beep(165,.18,.022,"triangle"),175);},[beep]);
+  const chime=useCallback(()=>{
+    beep(659,.08,.035);
+    beep(880,.09,.03,"square",.08);
+    beep(1175,.15,.025,"square",.16);
+  },[beep]);
+  const victorySfx=useCallback(()=>{
+    beep(196,.11,.035,"triangle");
+    beep(294,.12,.03,"square",.085);
+    beep(392,.18,.022,"triangle",.175);
+  },[beep]);
   const depthTheme=localizedDepth(locale,depthThemeForFloor(run?.floor??1));
-  const gameTheme:GameTheme|null=run&&!paused?(run.phase==="battle"?(run.battle?.boss?"boss":"battle"):run.phase==="shop"?"shop":"dungeon"):null;
-  useEffect(()=>{if(!gameTheme||muted)return;const c=ensureAudio();void c.resume();return startGameTheme(c,gameTheme,depthTheme.band);},[gameTheme,depthTheme.band,muted,ensureAudio]);
+  const gameTheme:GameTheme|null=run&&!paused?(run.phase==="battle"?(run.battle?.boss?"boss":"battle"):run.phase==="shop"?"shop":"dungeon"):result?.reason==="dead"?"death":null;
+  useEffect(()=>{
+    if(!audioUnlocked||!audioVisible||!sound.music||!audio.current)return;
+    const context=audio.current;
+    return gameTheme?startGameTheme(context,gameTheme,depthTheme.band,sound.music,gameTheme==="dungeon"?dungeonCursor.current:undefined)
+      :startOpeningTheme(context,sound.music);
+  },[gameTheme,depthTheme.band,audioUnlocked,audioVisible,sound.music]);
   const s=run?stats(run):null;
   const forecast=run?.phase==="battle"?forecastEnemyTurn(run):null;
   const availableDescentFloor=descentTargetFloor(meta.deepestSafeFloor);
@@ -234,7 +297,7 @@ function Game(){
     heal:{title:pick(locale,"回復にも1ターン","Healing Takes a Turn"),body:pick(locale,"回復薬はHPを45%回復しますが、その後に敵が予告どおり行動します。危険になる一歩前に使いましょう。","A Potion restores 45% HP, then the enemy performs its warned action. Heal before danger peaks.")},
     status:{title:pick(locale,"状態異常","Status Ailments"),body:activeStatus?locale==="ja"?`${statusName[activeStatus.kind]}・残り${activeStatus.turns}ターン：${STATUS_INFO[activeStatus.kind].effect}。${STATUS_INFO[activeStatus.kind].cure}できます。`:(()=>{const info=statusCopy(locale,activeStatus.kind);return`${info.name} · ${activeStatus.turns}T: ${info.effect}. ${info.cure}.`;})():pick(locale,"状態異常には残りターンと効果を表示します。回復薬で解除できます。","Ailments show their duration and effect. Potions can cure them.")},
   }[guideStep]:null;
-  const start=()=>{const runId=crypto.randomUUID();if(!meta.unlocked.includes(job)){setTestGate(true);return;}const intro=telemetry.runs===0&&meta.bestFloor===0;const d=generateFloor(1,(Date.now()^Math.floor(Math.random()*999999))>>>0,intro),graveSpawn=meta.grave?.floor===1&&d.enemies[0]?{...d.enemies[0],id:777,graveEater:true}:null;const clean=name.trim().slice(0,8)||translate(locale,"start.anonymous"),base=JOBS[job],questLabel=questText(locale,quest);setResult(null);setTelemetry(current=>recordRunStart(current,job,{runId,route:"normal",startFloor:1}));setRun({runId,intro,chestsOpened:0,name:clean,job,phase:"explore",floor:1,level:1,exp:0,hp:base.hp,mp:base.mp,gold:0,totalGold:0,kills:0,bosses:0,seed:d.seed,nextUid:1,map:d.map,seen:d.seen,player:d.player,enemies:graveSpawn?[graveSpawn,...d.enemies.slice(1)]:d.enemies,opened:d.opened,inventory:[],equipment:{weapon:null,armor:null,accessory:null},potions:1,bombs:0,supplies:{},combo:0,relics:[],testMode:false,testPower:false,route:"normal",quest,recovery:[],shopPotionAvailable:true,battle:null,pendingEnemyTurn:null,guard:0,statuses:[],message:graveSpawn?`地下1階に遺品喰らいが現れた。 ${questLabel}を受注。`:`${questLabel}を受注した。`});beep(520,.15);};
+  const start=()=>{if(sound.music||sound.effects)unlockAudio();dungeonCursor.current.step=0;const runId=crypto.randomUUID();if(!meta.unlocked.includes(job)){setTestGate(true);return;}const intro=telemetry.runs===0&&meta.bestFloor===0;const d=generateFloor(1,(Date.now()^Math.floor(Math.random()*999999))>>>0,intro),graveSpawn=meta.grave?.floor===1&&d.enemies[0]?{...d.enemies[0],id:777,graveEater:true}:null;const clean=name.trim().slice(0,8)||translate(locale,"start.anonymous"),base=JOBS[job],questLabel=questText(locale,quest);setResult(null);setTelemetry(current=>recordRunStart(current,job,{runId,route:"normal",startFloor:1}));setRun({runId,intro,chestsOpened:0,name:clean,job,phase:"explore",floor:1,level:1,exp:0,hp:base.hp,mp:base.mp,gold:0,totalGold:0,kills:0,bosses:0,seed:d.seed,nextUid:1,map:d.map,seen:d.seen,player:d.player,enemies:graveSpawn?[graveSpawn,...d.enemies.slice(1)]:d.enemies,opened:d.opened,inventory:[],equipment:{weapon:null,armor:null,accessory:null},potions:1,bombs:0,supplies:{},combo:0,relics:[],testMode:false,testPower:false,route:"normal",quest,recovery:[],shopPotionAvailable:true,battle:null,pendingEnemyTurn:null,guard:0,statuses:[],message:graveSpawn?`地下1階に遺品喰らいが現れた。 ${questLabel}を受注。`:`${questLabel}を受注した。`});beep(520,.15);};
   const beginDescent=()=>{if(!meta.unlocked.includes(job)){setTestGate(true);return;}const target=descentTargetFloor(meta.deepestSafeFloor);if(target===1)return;setResult(null);setDescent(createDescent(target,(Date.now()^Math.floor(Math.random()*999999))>>>0));beep(310,.12,.03,"triangle");};
   const landDescent=(descent:DescentState)=>{if(descent.status!=="landed"||!meta.unlocked.includes(job))return;const runId=crypto.randomUUID(),next=createCheckpointRun({job,floor:descent.targetFloor,seed:(Date.now()^Math.floor(Math.random()*999999))>>>0,name:name.trim().slice(0,8)||translate(locale,"start.anonymous"),runId,quest,award:descentSupplyAward(descent),grave:meta.grave});setTelemetry(current=>recordRunStart(current,job,{runId,route:"descent",startFloor:next.floor}));setDescent(null);setRun(next);beep(660,.16,.035,"triangle");};
   const startTest=()=>{if(testPassword!=="HYAKKEI100")return;const floor=Math.min(100,Math.max(1,Math.floor(testFloor)||1)),d=generateFloor(floor,(Date.now()^Math.floor(Math.random()*999999))>>>0),clean=name.trim().slice(0,8)||"TESTER",eq={weapon:{...gear.filter(i=>i.kind==="weapon"&&i.tier===5).at(-1)!,uid:1},armor:{...gear.filter(i=>i.kind==="armor"&&i.tier===5).at(-1)!,uid:2},accessory:{...gear.filter(i=>i.kind==="accessory"&&i.tier>=4).at(-1)!,uid:3}},base={runId:crypto.randomUUID(),chestsOpened:0,name:clean,job,phase:"explore" as Phase,floor,level:50,exp:0,hp:9999,mp:9999,gold:9999,totalGold:9999,kills:0,bosses:Math.floor((floor-1)/10),seed:d.seed,nextUid:4,map:d.map,seen:d.seen,player:d.player,enemies:d.enemies,opened:d.opened,inventory:[],equipment:eq,potions:3,bombs:2,supplies:Object.fromEntries(SUPPLY_IDS.map(id=>[id,2])) as Run["supplies"],combo:0,relics:["r1","r2","r3","r4","r5","r6","r7","r8","r9","r10"],testMode:true,testPower:true,route:"normal" as RunRoute,quest:"test" as QuestKey,recovery:[],shopPotionAvailable:true,battle:null,pendingEnemyTurn:null,guard:0,statuses:[],message:`TEST MODE：地下${floor}階へ。最強状態を適用。`};const st=stats(base);setResult(null);setRun({...base,hp:st.maxHp,mp:st.maxMp});beep(880,.15);};
@@ -276,7 +339,11 @@ function Game(){
     const current=run,pending=run.pendingEnemyTurn;
     const timer=window.setTimeout(()=>{
       setTurnStep("enemy");
-      if(INTENTS[pending.battle.intent].multiplier>0&&!pending.skip){beep(68,.09,.035,"sawtooth");setEnemySlash(true);}
+      if(INTENTS[pending.battle.intent].multiplier>0&&!pending.skip){
+        if(current.guard)beep(310,.10,.034,"triangle",ENEMY_IMPACT_DELAY_MS/1000);
+        else beep(84,.12,.035,"sawtooth",ENEMY_IMPACT_DELAY_MS/1000);
+        setEnemySlash(true);
+      }
       applyBattleResolution(resolveEnemyTurn({...current,pendingEnemyTurn:null},pending.battle,pending.message,pending.skip,meta.grave?.items??[]));
       turnTimers.current.push(window.setTimeout(()=>{setEnemySlash(false);setTurnStep("idle");battleInputLocked.current=false;},700));
     },650);
@@ -290,7 +357,13 @@ function Game(){
     const unavailable=skillIndex!==null&&run.mp<SKILL_COSTS[run.job][skillIndex]||mode==="potion"&&!run.potions||mode==="bomb"&&!run.bombs||mode==="flee"&&Boolean(run.battle?.boss);
     if(unavailable){const message=mode==="potion"?"回復薬を持っていない。":mode==="bomb"?"爆裂石を持っていない。":mode==="flee"?"階層主からは逃げられない！":"MPが足りない。";const en=mode==="potion"?"You have no Potions.":mode==="bomb"?"You have no Blast Stones.":mode==="flee"?"You cannot flee a boss.":"Not enough MP.";setRun({...run,message,notice:{type:"message",en}});return;}
     const presentation=battlePresentation(mode,run.job);showTurn(presentation.pose);if(presentation.fx)triggerFx(presentation.fx);
-    beep(mode==="guard"?105:mode==="potion"?196:125,.09,.025,mode==="potion"?"triangle":"sawtooth");
+    if(presentation.pose==="potion"){
+      beep(440,.09,.025,"triangle",.10);
+      beep(660,.13,.026,"triangle",.20);
+    }else if(presentation.pose==="magic")beep(392,.18,.025,"sine",.15);
+    else if(presentation.pose==="bomb")beep(95,.2,.037,"sawtooth",.18);
+    else if(presentation.pose==="flee")beep(270,.06,.02,"triangle");
+    else if(presentation.pose==="attack")beep(180,.08,.029,"square",PLAYER_IMPACT_DELAY_MS/1000);
     applyBattleResolution(resolveBattleAction(run,mode,meta.grave?.items??[]));
   };
   const useSupply=(id:SupplyId)=>{
@@ -313,7 +386,12 @@ function Game(){
   const discardSupply=(id:SupplyId)=>setRun(g=>{if(!g||(g.supplies[id]??0)<=0)return g;const remaining=(g.supplies[id]??0)-1;beep(105,.12,.025);return{...g,supplies:{...g.supplies,[id]:remaining},message:`${supplyName(id)}を1個捨てた。`};});
   useEffect(()=>{const h=(e:KeyboardEvent)=>{if(!run||paused||confirmAbandon||frontOverlay||run.phase!=="explore")return;if((e.target as HTMLElement)?.matches("input,textarea"))return;const dirs:Record<string,[number,number]>={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};const d=dirs[e.key];if(d){e.preventDefault();cancelTapMove();move(...d);}};window.addEventListener("keydown",h,true);return()=>window.removeEventListener("keydown",h,true);});
   return <main className={`shell depth-${run?depthTheme.band:0} fx-${battleFx} turn-${turnStep} action-${turnAction} job-${run?.job??"none"} ${run&&s&&(shownPlayerHp??run.hp)/s.maxHp<=.5?"hp-critical":""} ${run?.phase==="explore"?"is-exploring":""} facing-${heroFacing} stride-${heroStride?"b":"a"}`}>
-      <header><div className="site-logo"><img src="/assets/title-logo.webp" alt="地下百景"/></div><div className="records"><span>{translate(locale,"header.bestFloor")} <b>{meta.bestFloor}F</b></span><span>{translate(locale,"header.bestScore")} <b>{meta.bestScore.toLocaleString()}</b></span><a className="webgame-vote" href="https://webgame.jp/games/3664" target="_blank" rel="noopener noreferrer" aria-label={pick(locale,"WebGameJpで地下百景に投票する（別タブで開く）","Vote for Chika Hyakkei on WebGameJp (opens a new tab)")}><img src="https://webgame.jp/in/3664?b=blue" alt={pick(locale,"地下百景に投票","Vote for Chika Hyakkei")}/></a><button aria-label={locale==="ja"?translate(locale,"language.switchToEnglish"):translate(locale,"language.switchToJapanese")} onClick={()=>setLocale(current=>current==="ja"?"en":"ja")}>{locale==="ja"?"EN":"日本語"}</button><button aria-label={translate(locale,muted?"header.soundOff":"header.soundOn")} onClick={()=>{if(muted)void ensureAudio().resume();setMuted(!muted)}}>{translate(locale,muted?"header.soundOff":"header.soundOn")}</button></div></header>
+      <header><div className="site-logo"><img src="/assets/title-logo.webp" alt="地下百景"/></div><div className="records"><span>{translate(locale,"header.bestFloor")} <b>{meta.bestFloor}F</b></span><span>{translate(locale,"header.bestScore")} <b>{meta.bestScore.toLocaleString()}</b></span><a className="webgame-vote" href="https://webgame.jp/games/3664" target="_blank" rel="noopener noreferrer" aria-label={pick(locale,"WebGameJpで地下百景に投票する（別タブで開く）","Vote for Chika Hyakkei on WebGameJp (opens a new tab)")}><img src="https://webgame.jp/in/3664?b=blue" alt={pick(locale,"地下百景に投票","Vote for Chika Hyakkei")}/></a><button aria-label={locale==="ja"?translate(locale,"language.switchToEnglish"):translate(locale,"language.switchToJapanese")} onClick={()=>setLocale(current=>current==="ja"?"en":"ja")}>{locale==="ja"?"EN":"日本語"}</button><button aria-expanded={showAudio} onClick={()=>setShowAudio(!showAudio)}>{pick(locale,"音設定","Sound")}</button></div></header>
+    {showAudio&&<section className="sound-settings" aria-label={pick(locale,"音設定","Sound settings")}>
+      <label>BGM <input type="range" min="0" max="100" value={Math.round(sound.music*100)} onChange={event=>changeSound("music",Number(event.target.value)/100)}/></label>
+      <label>{pick(locale,"効果音","Effects")} <input type="range" min="0" max="100" value={Math.round(sound.effects*100)} onChange={event=>changeSound("effects",Number(event.target.value)/100)}/></label>
+      <button onClick={()=>{unlockAudio();setShowAudio(false);}}>{translate(locale,"common.close")}</button>
+    </section>}
     {recoveryNotice&&<aside className="recovery-notice" role="status"><span>{pick(locale,"復旧のお知らせ","Recovery notice")}</span><p>{recoveryNotice}</p><button aria-label={pick(locale,"復旧のお知らせを閉じる","Close recovery notice")} onClick={()=>setRecoveryNotice("")}>{translate(locale,"common.close")}</button></aside>}
     {!run&&!result&&<aside className="start-progress" aria-label={pick(locale,"再挑戦の記録","Retry progress")}><span>{pick(locale,"今回の目標","Current goal")}</span><b>{questGoal(locale,quest)}</b><small>{pick(locale,`選択中：${questText(locale,quest)}`,`Selected: ${questText(locale,quest)}`)}　・　{pick(locale,`次の称号：${nextMasteryTitle(locale,nextMasteryTarget(meta.mastery[job]??0))}`,`Next title: ${nextMasteryTitle(locale,nextMasteryTarget(meta.mastery[job]??0))}`)}</small>{meta.grave&&<small className="start-grave">{pick(locale,`墓：地下${meta.grave.floor}階　回収候補 ${meta.grave.items.slice(0,2).map(item=>displayGearName(locale,item)).join(" / ")}`,`Grave: Floor ${meta.grave.floor} · ${meta.grave.items.slice(0,2).map(item=>displayGearName(locale,item)).join(" / ")}`)}</small>}</aside>}
     {run&&!paused&&runQuest&&<aside className={`quest-ribbon ${runQuest.complete?"complete":""}`} aria-label={pick(locale,"地下依頼の進行","Dungeon request progress")}><b>{pick(locale,"地下依頼","Request")}</b><span>{questText(locale,run.quest)}</span><strong>{runQuest.value}/{runQuest.target}{runQuest.complete?pick(locale,"　達成","　Complete"):""}</strong></aside>}

@@ -17,6 +17,7 @@
 | `chika-hyakkei-test-record-v1` | 端末限定の匿名テスト記録 | 自動送信しない |
 | `chika-hyakkei-onboarding-v1` | 初回案内5項目の確認済み状態 | Run・Metaと分離し、案内の再表示で安全に初期化できる |
 | `chika-hyakkei-locale-v1` | 表示言語 `ja` / `en` | 未設定時は端末言語を判定。対応外・不正値は日本語へ戻す |
+| `chika-hyakkei-sound-v1` | BGMと効果音の音量（0〜1） | 未設定は消音。セーブの読み込みとは独立 |
 | `chika-hyakkei-ranking-player-v1` | ランキング自己ベストを識別する匿名ID | 公開名・メールアドレスではない |
 | `chika-hyakkei-ranking-failed-v1` | 形式不正で拒否された送信内容と理由 | 自動削除せず保管し、後続の有効記録を妨げない |
 | `chika-hyakkei-ranking-pending-v1` | 送信に失敗した終了記録 | 接続可能な次回起動時に同じIDで再送する |
