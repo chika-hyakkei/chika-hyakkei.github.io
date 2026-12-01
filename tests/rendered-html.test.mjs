@@ -9,7 +9,7 @@ test("server-renders the published game shell",async()=>{
 });
 test("UI calls the shared tested battle, reward, save and checkpoint rules",async()=>{
  const page=await read("app/page.tsx");
- for(const name of ["resolveBattleAction","resolveEnemyTurn","resolveSupply","openChest","createCheckpointRun","updateMetaAfterRun","recoverGraveItem"])assert.match(page,new RegExp(name+"\\("));
+ for(const name of ["resolveBattleAction","resolveEnemyTurn","resolveSupply","stepDungeon","buyFromMerchant","createCheckpointRun","updateMetaAfterRun","recoverGraveItem"])assert.match(page,new RegExp(name+"\\("));
  assert.match(page,/RUN_QUARANTINE_KEY,normalizeRun/);assert.match(page,/META_QUARANTINE_KEY,normalizeMeta/);
  assert.doesNotMatch(page,/const enemyRetaliates=|const win=|const openChest=/);
  assert.match(page,/canBattleInput\(\)/);assert.match(page,/battleInputLocked/);

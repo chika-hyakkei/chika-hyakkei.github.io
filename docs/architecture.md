@@ -22,6 +22,7 @@
 | `app/page.tsx` | React状態・入力・画面・演出、探索の接続、セーブ復元、描画エラー境界 |
 | `app/game-types.ts` / `shared/jobs.ts` | Run/Metaの型、全8職業の共通ID |
 | `app/game-rules.ts` | 能力値・敵生成・階生成・宝箱抽選・遺物候補・依頼進行・貸与装備の純粋関数 |
+| `app/exploration.ts` / `app/shop-rules.ts` | ゲーム画面と通し計測が共用する移動・敵追跡・階移動・商店・装備処理 |
 | `app/battle-engine.ts` | プレイヤー手番・敵手番・道具・勝利報酬。音やReact更新を実行せず、状態と勝利/死亡イベントを返す |
 | `app/game-save.ts` | 本番のRun/Meta正規化・破損検査・旧項目補完 |
 | `app/run-factory.ts` / `app/progression.ts` | 開始状態・降下着地状態、終了Meta更新・墓回収 |
@@ -44,6 +45,7 @@
 | `public/manifest.webmanifest` | ホーム画面追加用のPWAメタデータ |
 | `public/sw.js` | 同一オリジンのゲームシェル・静的アセットのキャッシュと通信復旧 |
 | `scripts/combat-audit.mjs` | 本番と共通の着地・敵・戦闘処理を使う全8職業の2連戦検証 |
+| `scripts/campaign-audit.mjs` | 通常ルートを1階から操作し、装備方針・予告の使用による成績差を計測する |
 | `scripts/balance-simulator.mjs` | 旧抽象モデル。仮説用途のみで、現行ゲームのクリア率保証には使わない |
 | `scripts/balance-report.mjs` | 到達率、残資源、死因、所要時間の計測レポート |
 | `public/ranking-config.js` | ゲームから使うランキングAPI URL |

@@ -2,9 +2,9 @@ import { generateFloor, stats, JOBS, descentLoanedEquipment } from "./game-rules
 import { descentStartingLevel, descentTargetFloor } from "./descent.ts";
 import type { Run, JobKey, Meta } from "./game-types.ts";
 import type { QuestKey } from "./i18n.ts";
-export function createRun(job:JobKey,floor:number,seed:number,name="ナナシ",runId="run-"+seed):Run{
-  const dungeon=generateFloor(floor,seed),base=JOBS[job];
-  return {runId,chestsOpened:0,name,job,phase:"explore",floor,level:1,exp:0,hp:base.hp,mp:base.mp,gold:0,totalGold:0,kills:0,bosses:0,nextUid:1,
+export function createRun(job:JobKey,floor:number,seed:number,name="ナナシ",runId="run-"+seed,intro=false):Run{
+  const dungeon=generateFloor(floor,seed,intro),base=JOBS[job];
+  return {runId,chestsOpened:0,intro:intro&&floor<=3,name,job,phase:"explore",floor,level:1,exp:0,hp:base.hp,mp:base.mp,gold:0,totalGold:0,kills:0,bosses:0,nextUid:1,
     ...dungeon,inventory:[],equipment:{weapon:null,armor:null,accessory:null},potions:1,bombs:0,supplies:{},combo:0,relics:[],testMode:false,testPower:false,route:"normal",quest:"slay",recovery:[],shopPotionAvailable:true,battle:null,pendingEnemyTurn:null,guard:0,statuses:[],message:""};
 }
 export function createCheckpointRun(options:{job:JobKey;floor:number;seed:number;name:string;runId:string;quest:QuestKey;award:{potions:number;bombs:number;starHoney:number};grave?:Meta["grave"]}):Run {

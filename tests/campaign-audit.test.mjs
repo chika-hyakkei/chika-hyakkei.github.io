@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createRun } from "../app/run-factory.ts";
+import { descendTo, stepDungeon } from "../app/exploration.ts";
+import { buyFromMerchant, equipFromBag, merchantOffers, potionCost, sellToMerchant } from "../app/shop-rules.ts";
+import { runCampaignAudit, simulateCampaign } from "../scripts/campaign-audit.mjs";
+
+test("the campaign traverses real maps, buys supplies, and reproduces each seed",()=>{
+ const first=simulateCampaign(2654435761,"warrior","sustain",true,{intro:true});
+ const second=simulateCampaign(2654435761,"warrior","sustain",true,{intro:true});
+ assert.deepEqual(first,second);
+ assert.ok(first.steps>10&&first.turns>0&&first.opened>0&&first.shopVisits>0);
+ assert.ok(first.reached[4]);
+ const report=runCampaignAudit(1,{jobs:["warrior"],builds:["attack","guard"]});
+ assert.equal(report.trials,4);
+ assert.equal(report.cohorts.length,4);
+});
+
+test("walking uses the same encounter and floor-recovery rules as the interface",()=>{
+ const first=createRun("warrior",1,0,"AUDIT","first",true);
+ const approaching=stepDungeon(first,1,0);
+ assert.equal(approaching.phase,"battle");
+ assert.equal(approaching.battle.intent,"heavy");
+ assert.equal(first.phase,"explore");
+ assert.equal(stepDungeon(first,1,1),first);
+ const hurt={...first,hp:10,mp:0,statuses:[{kind:"poison",turns:1},{kind:"curse",turns:3}],shopPotionAvailable:false};
+ const next=descendTo(hurt,2);
+ assert.equal(next.hp,16);
+ assert.equal(next.mp,3);
+ assert.deepEqual(next.statuses,[{kind:"curse",turns:2}]);
+ assert.equal(next.shopPotionAvailable,true);
+ assert.equal(descendTo(next,101),next);
+});
+
+test("merchant inventory, potion stock, and equipment swaps stay consistent",()=>{
+ const initial={...createRun("warrior",3,1),phase:"shop",gold:500,potions:2};
+ const paid=buyFromMerchant(initial,"potion");
+ assert.equal(paid.bought,true);
+ assert.equal(paid.run.gold,500-potionCost(3));
+ assert.equal(paid.run.potions,3);
+ assert.equal(paid.run.shopPotionAvailable,false);
+ assert.equal(buyFromMerchant({...paid.run,potions:0},"potion").bought,false);
+ assert.equal(buyFromMerchant({...initial,potions:3},"potion").bought,false);
+ const first=merchantOffers(3)[0],second=merchantOffers(27)[0];
+ const geared=buyFromMerchant(buyFromMerchant(initial,first).run,second).run;
+ assert.equal(geared.equipment.weapon.id,second.id);
+ assert.equal(geared.inventory[0].id,first.id);
+ const swapped=equipFromBag(geared,geared.inventory[0].uid);
+ assert.equal(swapped.equipment.weapon.id,first.id);
+ const sold=sellToMerchant(swapped,swapped.inventory[0].uid);
+ assert.equal(sold.inventory.length,0);
+ assert.equal(sold.gold,swapped.gold+Math.floor(second.price/2));
+ const full={...geared,inventory:Array.from({length:8},(_,i)=>({...first,uid:9+i}))};
+ assert.equal(buyFromMerchant(full,first).bought,false);
+});
