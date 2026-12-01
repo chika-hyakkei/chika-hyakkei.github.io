@@ -3,6 +3,15 @@ export type UpdateNote = UpdateCopy & { date: string; en?: UpdateCopy };
 
 /** タイトル画面は最新1件だけ表示し、全件は更新履歴画面で読む。 */
 export const UPDATE_NOTES: UpdateNote[] = [
+  {date:"2026.12.02",title:"0.2 Beta 8｜宝箱か、階段か",summary:"最初の3階に分かれ道。遠くへのタップ移動は魔物の手前で止まる。",details:[
+    "番人の宝箱を取りに行くか、戦わず階段への道を進むかを選べる",
+    "地図の危険な床には「!」を表示。近くの床や十字キーで一歩ずつ進める",
+    "全職業の技を戦闘の主操作の隣に移し、効果と消費MPを表示",
+  ],en:{title:"0.2 Beta 8 · Chests or Stairs",summary:"Choose a path in the first three floors. Long taps stop before visible danger.",details:[
+    "Explore a guarded chest or find an alternate path to the stairs.",
+    "An exclamation mark highlights combat risk. Step deliberately with the pad or an adjacent tap.",
+    "Every class's skills show their cost and effect next to the main battle actions.",
+  ]}},
   {date:"2026.12.02",title:"0.2 Beta 7｜地下の音",summary:"場面ごとの曲と、保存した冒険からの音の再開を改善。",details:[
     "探索、通常戦闘、階層主、商店、奈落降下、踏破の曲を切り替える",
     "選んだ音量で続きから再開。音設定で効果音を試せる",

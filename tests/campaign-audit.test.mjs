@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRun } from "../app/run-factory.ts";
-import { descendTo, stepDungeon } from "../app/exploration.ts";
+import { descendTo, planTapStep, stepDungeon } from "../app/exploration.ts";
 import { buyFromMerchant, equipFromBag, merchantOffers, potionCost, sellToMerchant } from "../app/shop-rules.ts";
 import { runCampaignAudit, simulateCampaign, survivesPotionTurn } from "../scripts/campaign-audit.mjs";
+
+const approachStarterBattle=(first)=>{
+ const enemy=first.enemies[0];
+ let run=first;
+ for(let i=0;i<20;i++){
+  const route=planTapStep(run,enemy);
+  if("stop" in route)return stepDungeon(run,enemy.x-run.player.x,enemy.y-run.player.y);
+  run=stepDungeon(run,route.step.x-run.player.x,route.step.y-run.player.y);
+ }
+ throw new Error("Starter battle couldn't be reached");
+};
 
 test("the campaign traverses real maps, buys supplies, and reproduces each seed",()=>{
  const first=simulateCampaign(2654435761,"warrior","sustain",true,{intro:true});
@@ -18,7 +29,7 @@ test("the campaign traverses real maps, buys supplies, and reproduces each seed"
 });
 
 test("a potion diagnostic replays only the terminal turn and leaves the source untouched",()=>{
- const run=stepDungeon(createRun("warrior",1,0,"AUDIT","potion",true),1,0);
+ const run=approachStarterBattle(createRun("warrior",1,0,"AUDIT","potion",true));
  const recoverable={...run,hp:2,potions:0};
  assert.equal(survivesPotionTurn(recoverable),true);
  assert.equal(recoverable.potions,0);
@@ -28,7 +39,7 @@ test("a potion diagnostic replays only the terminal turn and leaves the source u
 
 test("walking uses the same encounter and floor-recovery rules as the interface",()=>{
  const first=createRun("warrior",1,0,"AUDIT","first",true);
- const approaching=stepDungeon(first,1,0);
+ const approaching=approachStarterBattle(first);
  assert.equal(approaching.phase,"battle");
  assert.equal(approaching.battle.intent,"heavy");
  assert.equal(first.phase,"explore");
@@ -40,6 +51,13 @@ test("walking uses the same encounter and floor-recovery rules as the interface"
  assert.deepEqual(next.statuses,[{kind:"curse",turns:2}]);
  assert.equal(next.shopPotionAvailable,true);
  assert.equal(descendTo(next,101),next);
+});
+
+test("the alternative first descent path is simulated with no forced fights or detours",()=>{
+ const result=simulateCampaign(2654435761,"warrior","sustain",true,{intro:true,introRoute:"stairs"});
+ assert.equal(result.introRoute,"stairs");
+ assert.deepEqual(result.reached[4],{level:1,hp:30,potions:1});
+ assert.throws(()=>runCampaignAudit(1,{introRoute:"stairs"}),/only with --intro/);
 });
 
 test("merchant inventory, potion stock, and equipment swaps stay consistent",()=>{

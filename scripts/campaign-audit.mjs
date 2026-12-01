@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { JOB_IDS } from "../shared/jobs.ts";
 import { createRun, STARTING_KITS, STARTING_KIT_MASTERY, withStartingKit } from "../app/run-factory.ts";
-import { descendTo, stepDungeon } from "../app/exploration.ts";
+import { descendTo, planTapStep, stepDungeon } from "../app/exploration.ts";
 import { buyFromMerchant, equipFromBag, inventoryBlocksGear, merchantOffers, sellToMerchant } from "../app/shop-rules.ts";
 import { atIntroExit, firstDescentRewards, relicOffers, SKILL_COSTS, stats, supplyUnavailableReason, SUPPLY_IDS, W } from "../app/game-rules.ts";
 import { forecastEnemyTurn, resolveBattleAction, resolveEnemyTurn, resolveSupply } from "../app/battle-engine.ts";
@@ -151,7 +151,7 @@ export function survivesSupplyTurn(run,id){
 }
 const supplyMetrics=()=>Object.fromEntries(SUPPLY_IDS.map(id=>[id,{found:0,used:0,heldOnDeath:0,usableOnDeath:0,couldSurviveWithoutPotion:0}]));
 
-export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic"}={}){
+export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic",introRoute="treasure"}={}){
  const build=builds[buildName];
  let run=withStartingKit(createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro),starterKit,STARTING_KIT_MASTERY);
  let steps=0,turns=0,encounters=0,shopVisits=0,cause=null,lastAction=null,shopped=false,visits=new Map();
@@ -168,7 +168,12 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    run=descendTo(run,4);
   }else if(run.phase==="explore"){
    run=prepareEquipment(run,build);
-   const next=nextStep(run,visits,shopped,run.chestsOpened-floorChestStart,buildName);
+   let next;
+   if(run.intro&&introRoute==="stairs"){
+    const y=run.map.findIndex(row=>row.includes(">")),x=run.map[y]?.indexOf(">")??-1;
+    const route=planTapStep(run,{x,y});
+    if("step" in route)next=[route.step.x-run.player.x,route.step.y-run.player.y];
+   }else next=nextStep(run,visits,shopped,run.chestsOpened-floorChestStart,buildName);
    if(!next){cause="unreachable";break;}
    visits.set(key(run.player),(visits.get(key(run.player))??0)+1);
    const stock=run.potions;
@@ -239,7 +244,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
   if(previousPhase==="battle"&&run.phase!=="battle")turnsInBattle=0;
  }
  const cleared=run.phase==="ending"&&defeatedBosses.includes(100);
- return {seed,job,build:buildName,readWarnings,intro,floor:run.floor,cleared,cause:cleared?null:cause??"step_limit",
+ return {seed,job,build:buildName,readWarnings,intro,introRoute,floor:run.floor,cleared,cause:cleared?null:cause??"step_limit",
   reached,defeatedBosses,steps,turns,encounters,shopVisits,opened:run.chestsOpened,resourceLessTurns,
   potions:run.potions,potionFlow,supplyFlow,level:run.level,hp:run.hp,finalFight,finalPhaseTwo,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
 }
@@ -248,7 +253,9 @@ export function runCampaignAudit(seeds=1000,options={}){
  const jobs=options.jobs??JOB_IDS,loadouts=options.builds??Object.keys(builds),tactics=options.tactics??[false,true];
  const seedOffset=options.seedOffset??0;
  const starterKit=options.starterKit??"classic";
+ const introRoute=options.introRoute??"treasure";
  if(!STARTING_KITS.some(option=>option.id===starterKit)||options.intro&&starterKit!=="classic")throw new RangeError("Choose classic, blade, or coat; starter loans are disabled for --intro.");
+ if(!["treasure","stairs"].includes(introRoute)||!options.intro&&introRoute==="stairs")throw new RangeError("Choose --intro-route=treasure or --intro-route=stairs (only with --intro).");
  if(!Number.isSafeInteger(seeds)||seeds<1||!Number.isSafeInteger(seedOffset)||seedOffset<0||seedOffset+seeds>0xffffffff)
   throw new RangeError("Use a positive --seeds value and a non-negative --seed-offset within the 32-bit seed range.");
  const cohorts=[];
@@ -281,7 +288,7 @@ export function runCampaignAudit(seeds=1000,options={}){
   }
   cohorts.push(row);
  }
- return {kind:"production-campaign-audit",seeds,seedOffset,trials:seeds*cohorts.length,intro:Boolean(options.intro),starterKit,
+ return {kind:"production-campaign-audit",seeds,seedOffset,trials:seeds*cohorts.length,intro:Boolean(options.intro),introRoute,starterKit,
   route:"Production map movement, combat, drops, shops and floor transitions; deterministic bot decisions. Timing assumes 0.29 s/move and 0.8 s/decision plus animation.",
   cohorts};
 }
@@ -289,7 +296,7 @@ export function runCampaignAudit(seeds=1000,options={}){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const option=(name)=>process.argv.find(arg=>arg.startsWith(`--${name}=`))?.split("=")[1];
  const seeds=Number(option("seeds")??100);
- const report=runCampaignAudit(seeds,{seedOffset:Number(option("seed-offset")??0),intro:process.argv.includes("--intro"),starterKit:option("starter"),jobs:option("job")?[option("job")]:undefined});
+ const report=runCampaignAudit(seeds,{seedOffset:Number(option("seed-offset")??0),intro:process.argv.includes("--intro"),introRoute:option("intro-route"),starterKit:option("starter"),jobs:option("job")?[option("job")]:undefined});
  const summaries=[false,true].map(readWarnings=>{
   const cohorts=report.cohorts.filter(row=>row.readWarnings===readWarnings);
   const total=cohorts.reduce((sum,row)=>sum+row.trials,0);

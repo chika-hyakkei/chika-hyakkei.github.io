@@ -31,7 +31,23 @@
 .battle .boss-stage{display:inline-block;margin:2px auto 5px;padding:3px 8px;border:1px solid #a8754d;color:#ffdba2;font-size:.75rem}
 .map-row{display:contents}
 .depth-map:focus-visible{outline:2px solid #e1bf7a;outline-offset:3px}
+.on-adventure .site-logo img{width:clamp(96px,18vw,168px)}
+.depth-map.intro-map{--depth-floor:#24392e}
+.intro-map .tile.seen.t-wall{--depth-wall:#26302c}
+.depth-map .map-danger::after{
+  content:"!";position:absolute;top:1px;right:2px;z-index:3;
+  color:#fff4e0;text-shadow:1px 1px #211007;background:#692c20;
+  border:1px solid #c88751;padding:0 2px;line-height:1;font-size:.65rem;
+  pointer-events:none;
+}
+.depth-map .map-danger{outline:1px dashed #de9275;outline-offset:-2px}
+.map-key{display:flex;flex-wrap:wrap;gap:4px 12px;padding:5px 7px;color:#e0d4ad;background:#101918;font-size:.75rem}
+.map-risk-key{color:#ffd5b8}
+.intro-map-tip{margin:0;padding:5px 7px;color:#d0e5d2;background:#17241c;font-size:.82rem;line-height:1.35}
+.game-card .dpad{grid-template-rows:repeat(2,minmax(44px,auto))}
+.game-card .dpad button{min-width:44px;min-height:44px;touch-action:manipulation}
 .depth-map .landmark-tile{outline:1px dashed #d8b57d90;outline-offset:-3px}
+.depth-map .landmark-tile.map-danger{outline-color:#de9275}
 .landmark-glyph{color:#edce96;font-weight:bold;text-shadow:0 1px 4px #17120d}
 .shell:not([data-hero-color="classic"]) :is(.map,.battle-player-hud) .pixel-player{
   filter:hue-rotate(var(--hero-hue)) drop-shadow(2px 3px 0 #000);
@@ -71,10 +87,13 @@
 .battle .potion-advice{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;margin:6px 0 0;padding:5px 7px;font-size:.75rem;text-align:left;background:#111c19;color:#d9efd6}
 .battle .potion-advice strong{flex-basis:100%;text-align:center;color:#ffbaab}
 .battle .potion-risk,.battle .potion-advice.potion-fatal,.battle .potion-advice.potion-risky{border:1px solid #af614a;background:#301810}
-.battle .mage-spells{margin-top:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.battle .mage-spells button:last-child{grid-column:auto}
-.battle .mage-spells button small{font-size:.72rem;line-height:1.3}
-.battle .mage-spells .spell-warning{border-color:#ca8266}
+.battle .battle-skills{margin-top:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.battle .battle-skills button{min-width:0;border-color:#6e8398;background:#17232f;color:#f1f3ed;padding:6px;line-height:1.15;font-size:.87rem}
+.battle .battle-skills button:last-child{grid-column:auto}
+.battle .battle-skills button small{font-size:.73rem;line-height:1.25;color:#d9e3ea}
+.battle .battle-skills button:disabled{opacity:.58}
+.battle .battle-skills .spell-warning{border-color:#ca8266}
+.battle .battle-skills .spell-warning small{color:#ffd1ac}
 .battle-pouch{position:relative;z-index:3;margin-top:6px;text-align:left}
 .battle-pouch>.supply-action{width:100%;min-height:44px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px}
 .battle-pouch>.supply-ready{border-color:#9fc091;background:#233720}
@@ -93,6 +112,8 @@
   .battle.modal{scroll-padding-top:96px}
   .battle .battle-player-hud{position:sticky;top:0;z-index:8;background:#111a1e}
   .hp-critical .battle .battle-player-hud{background:#221216}
+  .battle .enemy-intent{width:100%}
+  .battle .battle-actions:not(.secondary-actions) button{padding:7px 3px}
 }
 
 .quick-start {

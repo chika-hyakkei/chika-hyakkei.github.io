@@ -20,7 +20,7 @@ import { localizedBattleName, localizedBossTactic, localizedDepth, localizedItem
 import { createDescent, descentLoanTier, descentStartingLevel, descentSupplyAward, descentTargetFloor, descentCheckpointOptions, descentLandingFloor, type DescentState } from "./descent";
 import { englishGameNotice } from "./game-feedback";
 import { createCheckpointRun, createRun, STARTING_KITS, STARTING_KIT_MASTERY, withStartingKit, type StartingKit } from "./run-factory";
-import { descendTo, stepDungeon } from "./exploration";
+import { descendTo, mapFrame, planTapStep, stepDungeon, stepsApart, visibleBattleRisk } from "./exploration";
 import { buyFromMerchant, equipFromBag, inventoryBlocksGear, merchantOffers, potionCost, sellToMerchant } from "./shop-rules";
 import { bossArchiveKey, lostGear, recordBestiary, questMasteryBonus, titleFor, updateMetaAfterRun, recoverGraveItem } from "./progression";
 import { FINAL_TITLE, HERO_COLORS, heroColorFor, unlockedHeroColor } from "./wardrobe";
@@ -29,7 +29,7 @@ import { DescentGame } from "./descent-game";
 import "./descent.css";
 import { defaultMeta, normalizeMeta, normalizeRun } from "./game-save";
 
-import type { JobKey, Phase, Point, Tile, GearKind, EnemyIntent, StatusKind, Status, SupplyId, BattleFx, Gear, OwnedGear, DungeonEnemy, BattleEnemy, RunRoute, Run, Meta, DeathCause, DeathDetail, FinishDetail, QuestProgress, Result } from "./game-types";
+import type { JobKey, Phase, Point, GearKind, EnemyIntent, StatusKind, Status, SupplyId, BattleFx, Gear, OwnedGear, DungeonEnemy, BattleEnemy, RunRoute, Run, Meta, DeathCause, DeathDetail, FinishDetail, QuestProgress, Result } from "./game-types";
 import { JOBS, gear, INTENTS, statusName, SKILL_COSTS, statusFor, statusDamage, statusText, supplyCount, supplyName, supplyUnavailableReason, passivePower, questTarget, stats, enemyFor, nextIntentFor, intentFor, generateFloor, reveal, openChest, questProgressFor, relicOffers, descentLoanedEquipment, atIntroExit, firstDescentRewards } from "./game-rules";
 
 const RUN_KEY = "chika-hyakkei-run-v3";
@@ -45,6 +45,23 @@ const SUPPLY_IDS: SupplyId[] = ["c2","c4","c5","c6","c7","c8","c9","c10"];
 const SUPPLY_LIMIT = 5;
 
 const jobText=(locale:Locale,job:JobKey,field:"name"|"desc"|"skill1"|"skill2")=>translate(locale,`job.${job}.${field}` as TranslationKey);
+const SKILL_EFFECTS:Record<JobKey,readonly [readonly [string,string],readonly [string,string]]>={
+  warrior:[["武器で大ダメージ","Heavy weapon damage"],["被害を大きく減らす","Reduce incoming damage"]],
+  thief:[["防御を崩し、通常攻撃を軽減","Pierce guards; reduce normal hits"],["金貨を盗む","Steal gold"]],
+  priest:[["HPを回復","Restore HP"],["被害を大きく減らす","Reduce incoming damage"]],
+  mage:[["炎で攻撃","Fire damage"],["氷で攻撃","Ice damage"]],
+  knight:[["打撃。敵をひるませることがある","Strike; may interrupt"],["被害を大きく減らす","Reduce incoming damage"]],
+  sage:[["HPを大きく回復","Restore more HP"],["雷で攻撃","Lightning damage"]],
+  samurai:[["武器で大ダメージ","Heavy weapon damage"],["被害を大きく減らす","Reduce incoming damage"]],
+  alchemist:[["爆発で大ダメージ","Heavy blast damage"],["HP・MP回復、状態異常を解除","Restore HP and MP; cure ailments"]],
+};
+function skillReadout(locale:Locale,run:Run,which:0|1,mirror:boolean){
+  const hint=run.job==="mage"?mageSpellHint(run,which):run.job==="sage"&&which===1&&mirror?"reflect":null;
+  if(hint==="reflect")return {text:pick(locale,"反射される","Reflected"),warn:true};
+  if(hint==="absorb")return {text:pick(locale,"敵を回復させる","Heals enemy"),warn:true};
+  if(hint==="interrupt")return {text:which===0?pick(locale,"命中で再生を止める","Stops healing on hit"):pick(locale,"命中で通常攻撃を止める","Stops normal hits"),warn:false};
+  return {text:pick(locale,...SKILL_EFFECTS[run.job][which]),warn:false};
+}
 const jobUnlockText=(locale:Locale,job:JobKey)=>job==="knight"?pick(locale,"10階ボスで解放","Unlock by defeating the Floor 10 boss"):job==="sage"?pick(locale,"20階到達で解放","Unlock by reaching Floor 20"):job==="samurai"?pick(locale,"50階到達で解放","Unlock by reaching Floor 50"):job==="alchemist"?pick(locale,"80階到達で解放","Unlock by reaching Floor 80"):pick(locale,"解放済み","Unlocked");
 const questText=(locale:Locale,quest:QuestKey)=>translate(locale,`quest.${quest}` as TranslationKey);
 const rangeText=([min,max]:readonly [number,number])=>min===max?String(min):`${min}–${max}`;
@@ -54,25 +71,6 @@ const ARMORS = ["旅布の服","革の鎧","鎖かたびら","鉄の胸当て","
 const ACCESSORIES = ["木彫りの環","力の指輪","守り石","命の首飾り","魔力の輪","疾風の鈴","王家の印","深淵の瞳"];
 
 const nextRandom = (seed: number) => { const n = (seed * 1664525 + 1013904223) >>> 0; return [n / 4294967296, n] as const; };
-const key = (p: Point) => `${p.x},${p.y}`;
-const tapPath = (map: Tile[][], seen: boolean[][], start: Point, goal: Point) => {
-  if (map[goal.y]?.[goal.x] === "#") return [] as Point[];
-  const queue = [start], previous = new Map<string, Point | null>([[key(start), null]]);
-  for (let index = 0; index < queue.length; index++) {
-    const current = queue[index];
-    if (current.x === goal.x && current.y === goal.y) break;
-    for (const delta of [{x:0,y:-1},{x:-1,y:0},{x:0,y:1},{x:1,y:0}]) {
-      const next = {x:current.x+delta.x,y:current.y+delta.y}, id = key(next);
-      if (previous.has(id) || map[next.y]?.[next.x] === "#" || !seen[next.y]?.[next.x]) continue;
-      previous.set(id,current); queue.push(next);
-    }
-  }
-  if (!previous.has(key(goal))) return [] as Point[];
-  const path: Point[] = []; let current: Point | null = goal;
-  while (current) { path.unshift(current); current = previous.get(key(current)) ?? null; }
-  return path;
-};
-
 const STATUS_INFO: Record<StatusKind,{effect:string;cure:string}>={
   poison:{effect:"敵の手番ごとに3ダメージ",cure:"回復薬で解除"},
   bleed:{effect:"敵の手番ごとに4ダメージ",cure:"回復薬で解除"},
@@ -271,6 +269,7 @@ function Game(){
   const [recoveryNotice,setRecoveryNotice]=useState("");
   const [name,setName]=useState(""); const [job,setJob]=useState<JobKey>("warrior"); const [quest,setQuest]=useState<QuestKey>(QUEST_KEYS[0]); const [locale,setLocale]=useState<Locale>("ja"); const [ready,setReady]=useState(false); const [pendingPurchase,setPendingPurchase]=useState<Gear|"potion"|null>(null); const [battleFx,setBattleFx]=useState<BattleFx>(""); const [enemySlash,setEnemySlash]=useState(false); const [turnStep,setTurnStep]=useState<"idle"|"player"|"enemy">("idle"); const [shownPlayerHp,setShownPlayerHp]=useState<number|null>(null); const [shownEnemyHp,setShownEnemyHp]=useState<number|null>(null); const [showBestiary,setShowBestiary]=useState(false); const [showItemList,setShowItemList]=useState(false); const [showBattleItems,setShowBattleItems]=useState(false); const [confirmReturn,setConfirmReturn]=useState(false); const [testGate,setTestGate]=useState(false); const [testPassword,setTestPassword]=useState(""); const [testFloor,setTestFloor]=useState(1); const [descent,setDescent]=useState<DescentState|null>(null); const audio=useRef<AudioContext|null>(null); const tapMoveId=useRef(0);
   const [startingKit,setStartingKit]=useState<StartingKit>("classic");
+  const [tapDestination,setTapDestination]=useState<(Point&{id:number;runId:string;floor:number})|null>(null);
   const [descentChoice,setDescentChoice]=useState(0);
   const settingsRef=useRef<HTMLDetailsElement>(null);
   const [heroFacing,setHeroFacing]=useState<"front"|"back"|"left"|"right">("front"); const [heroStride,setHeroStride]=useState(false);
@@ -435,7 +434,7 @@ function Game(){
   const skipGuides=()=>{setGuideProgress({move:true,intent:true,guard:true,heal:true,status:true});};
   const resetGuides=()=>{setGuideProgress(emptyGuideProgress());};
   const activeStatus=run?.statuses[0], guideContent=guideStep?{
-    move:{title:pick(locale,"まず一歩","Your First Step"),body:coarsePointer?pick(locale,"光っている床をタップすると、そこまで歩きます。画面の十字キーでも一歩ずつ進めます。","Tap a lit tile to walk there. Use the on-screen pad for one step at a time."):pick(locale,"十字キーか矢印キーで進めます。見えている床を押すと、そこまで歩きます。","Use the pad or arrow keys. Press a visible floor tile to walk there.")},
+    move:{title:pick(locale,"まず一歩","Your First Step"),body:coarsePointer?pick(locale,"近くは十字キーで一歩。遠くの床はタップで歩き、敵の手前で止まります。","Use the pad for one step. Tap a distant tile to walk there, stopping before danger."):pick(locale,"十字キーか矢印キーで一歩。遠くの床はクリックで歩き、敵の手前で止まります。","Use the pad or arrow keys for one step. Click a distant tile to walk there, stopping before danger.")},
     intent:{title:pick(locale,"敵の予告を読む","Read the Warning"),body:pick(locale,"敵の次行動は攻撃前に表示されます。通常攻撃なら攻め、強攻撃なら防御するのが基本です。","The enemy reveals its next action. Attack into normal moves; guard against heavy attacks.")},
     guard:{title:pick(locale,"強攻撃には防御","Guard Heavy Attacks"),body:pick(locale,"赤い「強攻撃」の予告中です。防御すると受ける傷を減らしながら反撃できます。","A red Heavy Attack is coming. Guard to take less damage and counter.")},
     heal:{title:pick(locale,"回復にも1ターン","Healing Takes a Turn"),body:pick(locale,"回復薬はHPを45%（最低18）回復しますが、その後に敵が予告どおり行動します。危険になる一歩前に使いましょう。","A Potion restores 45% HP (at least 18), then the enemy performs its warned action. Heal before danger peaks.")},
@@ -487,8 +486,37 @@ function Game(){
   const copyTestRecord=async()=>{const text=telemetryExport(telemetry);try{await navigator.clipboard.writeText(text);setCopiedTestRecord(true);}catch{window.prompt("この記録をコピーして共有してください",text);}window.setTimeout(()=>setCopiedTestRecord(false),2200);};
 
   const move=(dx:number,dy:number)=>setRun(old=>old?stepDungeon(old,dx,dy,meta.grave):old);
-  const cancelTapMove=()=>{tapMoveId.current+=1;};
-  const moveToTap=(x:number,y:number)=>{if(!run||run.phase!=="explore"||!run.seen[y]?.[x])return;const path=tapPath(run.map,run.seen,run.player,{x,y});if(path.length<2)return;const id=++tapMoveId.current;const advance=(index:number)=>{if(tapMoveId.current!==id)return;const from=path[index-1],to=path[index],dx=to.x-from.x,dy=to.y-from.y;setHeroFacing(dx>0?"right":dx<0?"left":dy>0?"front":"back");setHeroStride(current=>!current);move(dx,dy);if(index+1<path.length)window.setTimeout(()=>advance(index+1),220);};advance(1);};
+  const cancelTapMove=()=>{tapMoveId.current+=1;setTapDestination(null);};
+  const tapStep=(run:Run,to:Point)=>{
+    const dx=to.x-run.player.x,dy=to.y-run.player.y;
+    setHeroFacing(dx>0?"right":dx<0?"left":dy>0?"front":"back");
+    setHeroStride(current=>!current);
+    setRun(current=>current===run?stepDungeon(current,dx,dy,meta.grave):current);
+  };
+  const moveToTap=(x:number,y:number)=>{
+    if(!run||frontOverlay||run.phase!=="explore"||atIntroExit(run)||!run.seen[y]?.[x]||run.map[y]?.[x]==="#")return;
+    const goal={x,y},distance=stepsApart(run.player,goal),id=++tapMoveId.current;
+    if(distance<=1){setTapDestination(null);if(distance===1)tapStep(run,goal);return;}
+    setTapDestination({...goal,id,runId:run.runId,floor:run.floor});
+  };
+  useEffect(()=>{
+    if(!tapDestination)return;
+    if(!run||frontOverlay||run.phase!=="explore"||atIntroExit(run)||run.runId!==tapDestination.runId||run.floor!==tapDestination.floor){
+      setTapDestination(null);return;
+    }
+    const route=planTapStep(run,tapDestination);
+    if("stop" in route){
+      setTapDestination(null);
+      if(route.stop==="reached")return;
+      const danger=route.stop==="unsafe";
+      setRun(current=>current===run?{...current,
+        message:danger?"魔物の手前で止まった。戦うなら一歩ずつ近づこう。":"そこまで自動では歩けない。十字キーで進もう。",
+        notice:{type:"message",en:danger?"Stopped before danger. Take one step to fight, or try another path.":"No automatic path. Use the directional pad."}}:current);
+      return;
+    }
+    const timer=window.setTimeout(()=>{if(tapMoveId.current===tapDestination.id)tapStep(run,route.step);},145);
+    return()=>window.clearTimeout(timer);
+  },[tapDestination,run,frontOverlay,meta.grave]);
   const applyBattleResolution=(resolution:BattleResolution)=>{
     const g=resolution.run,b=resolution.victory;
     if(b){triggerFx("vanish");victorySfx();setMeta(current=>recordBestiary(current,g,b,true));}
@@ -559,7 +587,13 @@ function Game(){
   const discardSupply=(id:SupplyId)=>setRun(g=>{if(!g||(g.supplies[id]??0)<=0)return g;const remaining=(g.supplies[id]??0)-1;beep(105,.12,.025);return{...g,supplies:{...g.supplies,[id]:remaining},message:`${supplyName(id)}を1個捨てた。`};});
   useEffect(()=>{const h=(e:KeyboardEvent)=>{if(!run||paused||confirmAbandon||frontOverlay||run.phase!=="explore")return;if((e.target as HTMLElement)?.matches("input,textarea"))return;const dirs:Record<string,[number,number]>={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};const d=dirs[e.key];if(d){e.preventDefault();cancelTapMove();move(...d);}};window.addEventListener("keydown",h,true);return()=>window.removeEventListener("keydown",h,true);});
   const colorJob=run?.job??job,explorerTone=heroColorFor(meta.heroColors?.[colorJob],meta.mastery[colorJob]??0,meta.cleared);
-  return <main style={{"--hero-hue":`${explorerTone.hue}deg`} as CSSProperties} data-hero-color={explorerTone.id} className={`shell depth-${run?depthTheme.band:0} fx-${battleFx} turn-${turnStep} action-${turnAction} job-${run?.job??"none"} ${run&&s&&(shownPlayerHp??run.hp)/s.maxHp<=.5?"hp-critical":""} ${run?.phase==="explore"?"is-exploring":""} facing-${heroFacing} stride-${heroStride?"b":"a"}`}>
+  const frame=run?mapFrame(run):null;
+  const introMessage=!run?.intro||atIntroExit(run)?null:run.floor===3
+    ?pick(locale,"商店で補給。階段の先では武器を1つ選べる。","Stock up at the shop. Choose a weapon at the stairs.")
+    :run.opened.length?pick(locale,"階段を下りると、HPとMPが少し回復する。","Regain some HP and MP when you take the stairs.")
+    :run.enemies.length?pick(locale,"宝箱には番人がいる。戦わず階段へも進める。","A monster guards the chest. You can take the stairs without fighting.")
+    :pick(locale,"番人を倒した。宝箱を開けるか、階段へ進もう。","The guard is defeated. Open the chest or take the stairs.");
+  return <main style={{"--hero-hue":`${explorerTone.hue}deg`} as CSSProperties} data-hero-color={explorerTone.id} className={`shell depth-${run?depthTheme.band:0} fx-${battleFx} turn-${turnStep} action-${turnAction} job-${run?.job??"none"} ${run&&s&&(shownPlayerHp??run.hp)/s.maxHp<=.5?"hp-critical":""} ${run?.phase==="explore"?"is-exploring":""} ${run&&!paused?"on-adventure":""} facing-${heroFacing} stride-${heroStride?"b":"a"}`}>
       <header><div className="site-logo"><img src="/assets/title-logo.webp" alt="地下百景"/></div><div className="records"><span>{translate(locale,"header.bestFloor")} <b>{meta.bestFloor}F</b></span><span>{translate(locale,"header.bestScore")} <b>{meta.bestScore.toLocaleString()}</b></span>{publicSite&&<a className="webgame-vote" href="https://webgame.jp/games/3664" target="_blank" rel="noopener noreferrer" aria-label={pick(locale,"WebGameJpで地下百景に投票する（別タブで開く）","Vote for Chika Hyakkei on WebGameJp (opens a new tab)")}><img src="https://webgame.jp/in/3664?b=blue" alt={pick(locale,"地下百景に投票","Vote for Chika Hyakkei")}/></a>}<button aria-label={locale==="ja"?translate(locale,"language.switchToEnglish"):translate(locale,"language.switchToJapanese")} onClick={()=>setLocale(current=>current==="ja"?"en":"ja")}>{locale==="ja"?"EN":"日本語"}</button><button aria-expanded={showAudio} onClick={()=>setShowAudio(!showAudio)}>{pick(locale,"音設定","Sound")}</button></div></header>
     {showAudio&&<section className="sound-settings" aria-label={pick(locale,"音設定","Sound settings")}>
       <label>BGM <input type="range" min="0" max="100" value={Math.round(sound.music*100)} onChange={event=>changeSound("music",Number(event.target.value)/100)}/></label>
@@ -591,8 +625,11 @@ function Game(){
           <b>HP {run.hp}/{s?.maxHp}</b><b>MP {run.mp}/{s?.maxMp}</b>
           <b>{pick(locale,"回復薬","Potions")} {run.potions}/3</b>
         </div>
-        <div className="map depth-map" role="grid" tabIndex={0} aria-label={pick(locale,`地下${run.floor}階・${depthTheme.name}の地図`,`Map of Floor ${run.floor}, ${depthTheme.name}`)}>
-          {run.map.map((row,y)=><div className="map-row" role="row" key={y}>{row.map((tile,x)=>{
+        {frame&&<div className={`map depth-map ${run.intro?"intro-map":""}`} role="grid" tabIndex={0}
+          style={{gridTemplateColumns:`repeat(${frame.width},minmax(0,1fr))`,aspectRatio:`${frame.width}/${frame.height}`}}
+          aria-label={pick(locale,`地下${run.floor}階・${depthTheme.name}の地図`,`Map of Floor ${run.floor}, ${depthTheme.name}`)}>
+          {run.map.slice(frame.top,frame.top+frame.height).map((row,rowIndex)=>{const y=frame.top+rowIndex;return <div className="map-row" role="row" key={y}>{row.slice(frame.left,frame.left+frame.width).map((tile,colIndex)=>{
+            const x=frame.left+colIndex;
             const visible=run.seen[y][x];
             const enemy=run.enemies.find(e=>e.x===x&&e.y===y);
             const player=run.player.x===x&&run.player.y===y;
@@ -602,12 +639,16 @@ function Game(){
             const omen=(x*7+y*11+run.floor*3)%29;
             const tappable=visible&&tile!=="#";
             const tileLabel=!visible?undefined:player?pick(locale,"現在地","Your position"):enemy?(enemy.boss?pick(locale,"階層主","Boss"):pick(locale,"魔物","Monster")):tile===">"?pick(locale,"下り階段","Downstairs"):tile==="$"?(opened?pick(locale,"開いた宝箱","Open chest"):pick(locale,"宝箱","Treasure chest")):tile==="S"?pick(locale,"商店","Shop"):landmark?pick(locale,landmark.name,landmark.en):tile==="#"?pick(locale,"壁","Wall"):pick(locale,"通路","Passage");
-            return <div key={`${x}-${y}`} className={`tile t-${tileName} ${visible?"seen":"hidden"} ${tappable?"tap-target":""} omen-${omen%4} ${visible&&landmark?"landmark-tile":""}`} role="gridcell" tabIndex={-1} aria-label={tileLabel&&pick(locale,`${tileLabel}：${x+1}列 ${y+1}行`,`${tileLabel}: column ${x+1}, row ${y+1}`)} onClick={tappable?()=>moveToTap(x,y):undefined} onKeyDown={event=>{if(tappable&&(event.key==="Enter"||event.key===" ")){event.preventDefault();moveToTap(x,y);}}}>
+            const danger=visible&&!player&&visibleBattleRisk(run,{x,y});
+            const labelSuffix=danger?pick(locale,"・戦闘注意"," · Combat risk"):"";
+            return <div key={`${x}-${y}`} className={`tile t-${tileName} ${visible?"seen":"hidden"} ${tappable?"tap-target":""} omen-${omen%4} ${visible&&landmark?"landmark-tile":""} ${danger?"map-danger":""}`} role="gridcell" tabIndex={-1} aria-label={tileLabel&&pick(locale,`${tileLabel}：${x+1}列 ${y+1}行${labelSuffix}`,`${tileLabel}: column ${x+1}, row ${y+1}${labelSuffix}`)} onClick={tappable?()=>moveToTap(x,y):undefined} onKeyDown={event=>{if(tappable&&(event.key==="Enter"||event.key===" ")){event.preventDefault();moveToTap(x,y);}}}>
               {visible&&(player?<span className="pixel-player" aria-hidden="true"><i/><i/><i/><i/><i/></span>:enemy?<span className={`map-monster variant-${enemy.boss?3:(Number(monsterForBattle(enemy.kind,run.floor).id.slice(1))-1)%4} ${enemy.boss?"map-boss":""}`} aria-hidden="true"><MonsterSprite body={baseIndexForKind(enemy.kind,run.floor)} floor={run.floor} boss={enemy.boss}/></span>:tile===">"?<span className="stairs-mark">▼</span>:tile==="$"&&!opened?<span className="chest-mark" aria-hidden="true"><i/><i/><i/></span>:tile==="S"?<span className="merchant-mark">{pick(locale,"商","$")}</span>:landmark?<span className="landmark-glyph" aria-hidden="true">{depthTheme.mark}</span>:tile==="."&&omen===0?<span className="depth-ornament primary-ornament" aria-hidden="true">{depthTheme.ornaments[0]}</span>:tile==="."&&omen===7?<span className="depth-ornament secondary-ornament" aria-hidden="true">{depthTheme.ornaments[1]}</span>:"")}
             </div>;
-          })}</div>)}
-        </div>
-        <div className="message"><i>◆</i><p>{runMessage}</p></div>
+          })}</div>;})}
+        </div>}
+        <div className="map-key" aria-label={pick(locale,"地図の凡例","Map legend")}><span>□ {pick(locale,"宝箱","Chest")}</span><span>▼ {pick(locale,"階段","Stairs")}</span>{run.floor%3===0&&<span>◈ {pick(locale,"商店","Shop")}</span>}<span className="map-risk-key">! {pick(locale,"戦闘注意","Combat risk")}</span></div>
+        {introMessage&&<p className="intro-map-tip">{introMessage}</p>}
+        <div className="message" role={run.phase==="explore"?"status":undefined}><i aria-hidden="true">◆</i><p>{runMessage}</p></div>
         <div className="dpad"><button aria-label={pick(locale,"上へ","Up")} onClick={()=>{cancelTapMove();move(0,-1)}}>▲</button><button aria-label={pick(locale,"左へ","Left")} onClick={()=>{cancelTapMove();move(-1,0)}}>◀</button><button aria-label={pick(locale,"下へ","Down")} onClick={()=>{cancelTapMove();move(0,1)}}>▼</button><button aria-label={pick(locale,"右へ","Right")} onClick={()=>{cancelTapMove();move(1,0)}}>▶</button></div>
         {run.phase==="explore"&&guidePanel}
       </div><aside className="status"><h2>{JOBS[run.job].mark} {jobText(locale,run.job,"name")}</h2><div className="meters"><GemGauge kind="hp" value={run.hp} max={s?.maxHp||1}/><GemGauge kind="mp" value={run.mp} max={s?.maxMp||1}/></div><StatusBadges statuses={run.statuses} locale={locale}/><div className="numbers"><span>LV <b>{run.level}</b></span><span>EXP <b>{run.exp}/{run.level*12}</b></span><span>{pick(locale,"攻撃","ATK")} <b>{s?.atk}</b></span><span>{pick(locale,"守備","DEF")} <b>{s?.def}</b></span><span>{pick(locale,"金貨","Gold")} <b>{run.gold}G</b></span><span>{pick(locale,"薬","Potions")} <b>{run.potions}/3</b></span></div><h3>{pick(locale,"道具袋","Item Pouch")} {run.testMode?"TEST":`${supplyCount(run.supplies)}/${SUPPLY_LIMIT}`}</h3><div className="supply-summary">{SUPPLY_IDS.filter(id=>(run.supplies[id]??0)>0).map(id=><span key={id}>{displaySupplyName(locale,id)} ×{run.supplies[id]}<button aria-label={pick(locale,`${supplyName(id)}を捨てる`,`Discard ${displaySupplyName(locale,id)}`)} onClick={()=>discardSupply(id)}>×</button></span>)}{!supplyCount(run.supplies)&&<small>{pick(locale,"空っぽ","Empty")}</small>}</div><h3>{pick(locale,"装備","Equipment")}</h3>{(["weapon","armor","accessory"] as GearKind[]).map(k=>{const item=run.equipment[k];return <p className="equip" key={k}><span>{k==="weapon"?pick(locale,"武器","Weapon"):k==="armor"?pick(locale,"防具","Armor"):pick(locale,"装飾","Accessory")}</span><b>{item?displayGearName(locale,item):translate(locale,"common.none")}</b>{item&&<small>{item.loaned?pick(locale,`貸与品・${displayGearEffect(locale,item)}`,`Loaned · ${displayGearEffect(locale,item)}`):displayGearEffect(locale,item)}</small>}</p>})}<h3>{pick(locale,"持ち物","Inventory")} {run.inventory.length}/8</h3><div className="bag">{run.inventory.length?run.inventory.map(i=><div key={i.uid}><span>{displayGearName(locale,i)}<small>{displayGearEffect(locale,i)}<br/>{pick(locale,"装備中と比較：","Vs equipped: ")}{displayGearDelta(locale,i,run.equipment[i.kind])}</small></span><button onClick={()=>equip(i.uid)}>{pick(locale,"装備","Equip")}</button>{run.phase==="shop"&&<button onClick={()=>sell(i.uid)}>{pick(locale,"売る","Sell")}</button>}<button className="discard" onClick={()=>discard(i.uid)}>{pick(locale,"捨てる","Discard")}</button></div>):<small>{pick(locale,"何も持っていない","Nothing carried")}</small>}</div><div className="run-management">
@@ -627,22 +668,21 @@ function Game(){
         {forecast?.ongoing? <span>{pick(locale,"継続ダメージ","Ongoing damage")} <strong>{forecast.ongoing}</strong></span>:null}
         {forecast?.guardCounter? <span>{pick(locale,"防御で反撃","Guard counter")} <strong>{forecast.guardCounter}</strong></span>:null}
         {forecast?.guardFocus?<span>{pick(locale,"防御で","Guard restores")} <strong>MP +{forecast.guardFocus}</strong></span>:null}
-        </div></div><div className="enemy-label"><span>{pick(locale,"敵 HP","Enemy HP")}</span><b>{shownEnemyHp??run.battle.hp} / {run.battle.maxHp}</b></div><div className="enemy-hp"><i style={{width:`${(shownEnemyHp??run.battle.hp)/run.battle.maxHp*100}%`}}/></div><p className="battle-live-log" role="status">{runMessage}</p>
+        </div></div><div className="enemy-label"><span>{pick(locale,"敵 HP","Enemy HP")}</span><b>{shownEnemyHp??run.battle.hp} / {run.battle.maxHp}</b></div><div className="enemy-hp"><i style={{width:`${(shownEnemyHp??run.battle.hp)/run.battle.maxHp*100}%`}}/></div>
         <div className="battle-actions"><button onClick={()=>battleAction("attack")}><span>{translate(locale,"battle.attack")}</span><small>{weaponLabel(locale,run.equipment.weapon)}</small></button><button className="guard-action" onClick={()=>battleAction("guard")}>{translate(locale,"battle.guard")}</button><button className={potionPreview?.kind==="use"&&potionPreview.danger!=="safe"?"potion-risk":potionPreview?.kind==="full"||!run.potions?"unavailable":""} aria-describedby={potionPreview?.kind==="use"?"battle-potion-forecast":undefined} onClick={()=>battleAction("potion")}><span>{translate(locale,"battle.potion")} ×{run.potions}</span>{!run.potions?<small>{translate(locale,"battle.noItem")}</small>:potionPreview?.kind==="full"?<small>{pick(locale,"全快","Full HP")}</small>:null}</button></div>
+        <div className="battle-actions secondary-actions battle-skills" role="group" aria-label={pick(locale,"職業技","Class skills")}>{([0,1] as const).map(which=>{
+          const cost=SKILL_COSTS[run.job][which],hint=skillReadout(locale,run,which,(rawBattleBossTactic?.trait??battleRecord?.trait)==="magicMirror");
+          return <button key={which} disabled={run.mp<cost} className={hint.warn?"spell-warning":""} onClick={()=>battleAction(which===0?"skill1":"skill2")}><span>{jobText(locale,run.job,which===0?"skill1":"skill2")} · MP {cost}</span><small>{run.mp<cost?pick(locale,"MP不足","Not enough MP"):hint.text}</small></button>;
+        })}</div>
         <PotionReadout preview={potionPreview} locale={locale}/>
+        <p className="battle-live-log" role="status">{runMessage}</p>
         <BattlePouch run={run} locale={locale} open={showBattleItems} onToggle={()=>{if(canBattleInput())setShowBattleItems(current=>!current);}} onUse={useSupply}/>
-        {run.job==="mage"&&<div className="battle-actions secondary-actions mage-spells" aria-label={pick(locale,"魔法使いの技","Mage spells")}>{([0,1] as const).map(which=>{
-          const cost=SKILL_COSTS.mage[which],hint=mageSpellHint(run,which);
-          const label=hint==="reflect"?pick(locale,"反射される","Reflected"):hint==="absorb"?pick(locale,"敵を回復させる","Heals enemy"):hint==="interrupt"?(which===0?pick(locale,"命中で再生を止める","Stops healing on hit"):pick(locale,"命中で通常攻撃を止める","Stops normal hit on impact")):(which===0?pick(locale,"炎で攻撃","Fire damage"):pick(locale,"氷で攻撃","Ice damage"));
-          return <button key={which} disabled={run.mp<cost} className={hint==="reflect"||hint==="absorb"?"spell-warning":""} onClick={()=>battleAction(which===0?"skill1":"skill2")}><span>{jobText(locale,"mage",which===0?"skill1":"skill2")} · MP {cost}</span><small>{run.mp<cost?pick(locale,"MP不足","Not enough MP"):label}</small></button>;
-        })}</div>}
         {guidePanel}
         <details className="battle-options">
-          <summary>{run.job==="mage"?pick(locale,"道具・逃げる","Items and escape"):pick(locale,"技・道具・逃げる","Skills, items and escape")}</summary>
-          {run.job==="thief"&&<p>{pick(locale,"連撃：敵の守りの隙を突き、通常攻撃を軽減する。強攻撃には防御。","Flurry slips past enemy guards and reduces normal hits. Guard heavy attacks.")}</p>}
+          <summary>{pick(locale,"爆裂石・逃げる","Blast Stones and escape")}</summary>
           {(rawBattleBossTactic?.trait??battleRecord?.trait)==="magicMirror"&&<p>{pick(locale,"この敵は属性魔法を反射する。攻撃か爆裂石が有効。","This foe reflects elemental magic. Use attacks or Blast Stones.")}</p>}
           {(rawBattleBossTactic?.trait??battleRecord?.trait)==="fireAbsorb"&&<p>{pick(locale,"この敵は炎を吸収して回復する。","This foe heals when hit with fire.")}</p>}
-          <div className="battle-actions secondary-actions">{run.job!=="mage"&&([0,1] as const).map(which=>{const cost=SKILL_COSTS[run.job][which],unavailable=run.mp<cost;return <button className={unavailable?"unavailable":""} title={unavailable?pick(locale,`MPが${cost}必要です`,`Requires ${cost} MP`):undefined} key={which} onClick={()=>battleAction(which===0?"skill1":"skill2")}><span>{jobText(locale,run.job,which===0?"skill1":"skill2")}</span><small>MP {cost}{unavailable?pick(locale,"・不足"," · Low"):""}</small></button>;})}<button className={`bomb-action ${run.bombs?"":"unavailable"}`} title={run.bombs?undefined:pick(locale,"爆裂石を持っていません","No Blast Stones left")} onClick={()=>battleAction("bomb")}><span>{translate(locale,"battle.bomb")} ×{run.bombs}</span>{!run.bombs&&<small>{translate(locale,"battle.noItem")}</small>}</button><button className={run.battle.boss?"unavailable":""} title={run.battle.boss?pick(locale,"階層主からは逃げられません","Cannot flee from a boss"):undefined} onClick={()=>battleAction("flee")}><span>{translate(locale,"battle.flee")}</span>{run.battle.boss&&<small>{pick(locale,"階層主から逃走不可","Boss: no escape")}</small>}</button></div></details></div></div>}
+          <div className="battle-actions secondary-actions"><button className={`bomb-action ${run.bombs?"":"unavailable"}`} title={run.bombs?undefined:pick(locale,"爆裂石を持っていません","No Blast Stones left")} onClick={()=>battleAction("bomb")}><span>{translate(locale,"battle.bomb")} ×{run.bombs}</span>{!run.bombs&&<small>{translate(locale,"battle.noItem")}</small>}</button><button className={run.battle.boss?"unavailable":""} title={run.battle.boss?pick(locale,"階層主からは逃げられません","Cannot flee from a boss"):undefined} onClick={()=>battleAction("flee")}><span>{translate(locale,"battle.flee")}</span>{run.battle.boss&&<small>{pick(locale,"階層主から逃走不可","Boss: no escape")}</small>}</button></div></details></div></div>}
       {run.phase==="shop"&&<div className="overlay"><div className="modal shop"><span className="modal-kicker">SAFE ROOM</span><h2>{pick(locale,"坑道商人","Tunnel Merchant")}</h2><p>{pick(locale,"「金貨は命より軽い。使えるうちに使いな」","“Gold weighs less than life. Spend it while you can.”")}</p><div className="shop-message">◆ {runMessage}</div><p className="regional-stock">{pick(locale,`${depthTheme.name}の名物：${offers[0]?displayGearName(locale,offers[0]):""}`,`${depthTheme.name} specialty: ${offers[0]?displayGearName(locale,offers[0]):""}`)}</p><div className="wares">{offers.map(i=>{const blocked=shopBlocked(i);return <button key={i.id} disabled={blocked} title={blocked?pick(locale,"持ち物がいっぱいです。装備を捨てるか売ると購入できます。","Inventory full. Discard or sell gear before buying."):undefined} onClick={()=>setPendingPurchase(i)}><span>{displayGearName(locale,i)}<small>{blocked?pick(locale,"持ち物がいっぱい","Inventory full"):`${displayGearEffect(locale,i)} / ${pick(locale,"比較：","Compare: ")}${displayGearDelta(locale,i,run.equipment[i.kind])}`}</small></span><b>{i.price}G</b></button>;})}<button disabled={!run.shopPotionAvailable||run.potions>=3} onClick={()=>setPendingPurchase("potion")}><span>{translate(locale,"battle.potion")}<small>{!run.shopPotionAvailable?pick(locale,"売り切れ","Sold out"):run.potions>=3?pick(locale,"所持上限 3/3","Limit 3/3"):pick(locale,`所持 ${run.potions}/3・在庫1`,`Held ${run.potions}/3 · Stock 1`)}</small></span><b>{potionPrice}G</b></button></div>{run.inventory.length>0&&<details className="shop-inventory">
         <summary>{pick(locale,"持ち物を売る","Sell from inventory")} · {run.inventory.length}/8</summary>
         <ul>{run.inventory.map(item=><li key={item.uid}>

@@ -47,12 +47,12 @@ export function stats(run:Run){ const j=JOBS[run.job], eq=Object.values(run.equi
 export function enemyFor(e:DungeonEnemy,floor:number):BattleEnemy{const final=e.boss&&floor===100,scale=floor+(e.boss?9:baseIndexForKind(e.kind,floor)*.35),rank=Math.floor(floor/30),boost=(1+rank*.22)*(1+Math.max(0,floor-25)*.007)*(final?1.28:1),record=monsterForBattle(e.kind,floor),catalogId=record.id;const baseName=e.graveEater?"遺品喰らい":final?"百景の奈落王":e.boss?BOSS_MONSTERS[e.kind%BOSS_MONSTERS.length]:record.name,name=`${baseName}${rank&&!final&&!e.graveEater?`＋${rank}`:""}`;const pressure=1/(1+Math.max(0,floor-12)*.00595);const hpScale=e.boss||e.graveEater?1:record.hpScale,atkScale=e.boss||e.graveEater?1:record.atkScale,hp=Math.floor(((e.graveEater?32:e.boss?55:13)+scale*(e.boss?8.5:3.7))*boost*hpScale),bossPattern=BOSS_TACTICS[floor]?.pattern;return{...e,name,catalogId,hp,maxHp:hp,atk:Math.floor(((e.graveEater?6:e.boss?7:4)+scale*(e.boss?2.15:1.45))*boost*atkScale*pressure),def:Math.floor(scale/(e.boss?2.5:3.2)*boost),gold:Math.floor(((e.boss?50:7)+scale*3.5)*boost),exp:Math.floor(((e.boss?32:8)+scale*3.4)*boost),intent:((e.boss&&bossPattern?.[0])||record.pattern[0]||intentFor(floor*7919+e.id,e.boss,0,floor)),turn:0,traitUsed:false};}
 export function nextIntentFor(b:BattleEnemy,floor:number,turn:number):EnemyIntent{const record=monsterRecordFor(b.catalogId),boss=BOSS_TACTICS[floor],hpRate=b.hp/Math.max(1,b.maxHp);let pattern=(b.boss&&boss?.pattern)||record.pattern;if(b.boss&&boss&&hpRate<=.5)pattern=boss.phasePattern;else if(!b.boss&&record.trait==="frenzy"&&hpRate<=.25)pattern=["heavy","attack","heavy"];const index=b.boss&&floor===100&&b.phaseStartTurn!==undefined?Math.max(0,turn-b.phaseStartTurn):turn;return(pattern[index%pattern.length]??intentFor(floor*7919+b.id,b.boss,turn,floor)) as EnemyIntent;}
 export function intentFor(seed:number,boss:boolean,turn:number,floor=1):EnemyIntent{const r=nextRandom((seed+turn*2654435761)>>>0)[0];if(floor>=11&&r>.9)return"status";if(boss&&r>.72)return"heavy";if(r<.5)return"attack";if(r<.7)return"heavy";if(r<.86)return"guard";return"charge";}
-// The first descent uses compact, connected rooms inside the standard map grid.
+// Every first-descent room has a clear exit path and a separate guarded treasure.
 // Symbols: @ entry, e monster, $ treasure, S shop, > exit.
 const introRooms=[
-  ["#########","#...$...#","#@.e...>#","#.......#","#########"],
-  ["###########","###.$.#####","###.e.#####","#@...#...>#","###.....###","###########"],
-  ["###########","#.........#","#@..#e..>.#","#...#..$..#","#.S.......#","###########"],
+  ["###########","#####$#####","#####e#####","#.........#","#@###.###>#","#.........#","###########"],
+  ["###########","###.$.#####","#####e#####","#@....#..>#","#.#.#.#.###","#.........#","###########"],
+  ["###########","###$#######","###e#######","#@...#...>#","#..#...#..#","#.S.......#","###########"],
 ];
 
 function generateIntroFloor(floor:number,seed:number) {
@@ -70,7 +70,8 @@ function generateIntroFloor(floor:number,seed:number) {
       map[y][x]=tile==="@"||tile==="e"?".":tile as Tile;
     }
   }
-  const seen=map.map(row=>row.map(tile=>tile!=="#"));
+  const seen=map.map((row,y)=>row.map((tile,x)=>tile!=="#"||
+    [[0,-1],[-1,0],[0,1],[1,0]].some(([dx,dy])=>{const neighbor=map[y+dy]?.[x+dx];return neighbor!==undefined&&neighbor!=="#";})));
   return {map,seen,player,enemies,opened:[] as number[],seed:nextRandom(seed)[1],landmark:undefined};
 }
 

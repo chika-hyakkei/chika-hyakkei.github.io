@@ -29,6 +29,15 @@ test("retains title assets, compact gauges, archives, keyboard controls and guar
  assert.match(await read("app/globals.css"),/title-adventure\.jpg/);
  assert.match(css,/\.chest-mark:before/);assert.doesNotMatch(css,/\.battle\.modal:before\{[^}]*transparent 49%/);
 });
+test("shows skills without opening the battle options disclosure, and preserves directional control",async()=>{
+ const page=await read("app/page.tsx");
+ const skills=page.indexOf('className="battle-actions secondary-actions battle-skills"');
+ const options=page.indexOf('className="battle-options"');
+ assert.ok(skills>0&&options>skills);
+ assert.match(page.slice(skills,options),/SKILL_COSTS\[run.job\]\[which\]/);
+ for(const label of ["上へ","下へ","左へ","右へ"])assert.match(page,new RegExp("aria-label=\\{pick\\(locale,\""+label+"\","));
+ assert.match(page,/planTapStep\(run,tapDestination\)/);
+});
 test("keeps the English route and analytics separate from offline game assets",async()=>{
  assert.match(await read("app/en/page.tsx"),/export \{ default \} from "\.\.\/page"/);
  const layout=await read("app/layout.tsx"),sw=await read("public/sw.js"),exporter=await read("scripts/build-github-pages.mjs");
