@@ -26,8 +26,45 @@
 .battle .enemy-intent b { font-size: 1rem; }
 .battle .battle-actions button { min-height: 44px; }
 
+.quick-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  margin: 0 0 14px;
+  color: #f4ead4;
+  background: #152621;
+  border: 1px solid #719b82;
+}
+
+.quick-start p { margin: 0; font-size: 1rem; }
+.quick-start button, .run-management button { min-height: 44px; }
+.adventure-settings summary {
+  border: 1px solid #667776;
+  padding: 12px;
+  cursor: pointer;
+  font-size: .95rem;
+}
+.adventure-settings label:first-of-type { margin-top: 14px; }
+.run-management { grid-column: 1 / -1; display: grid; gap: 8px; margin-top: 16px; }
+.run-management .abandon { margin-top: 0; }
+.abandon-overlay { z-index: 85; }
+.explore-vitals { display: none; }
+
 @media (max-width: 600px) {
   .battle.modal { max-height: calc(100dvh - 14px); }
   .battle .enemy-intent { width: 100%; }
   .battle .monster { height: 100px; }
+  .quick-start button { width: 100%; }
+  .explore-vitals {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    margin: 0 0 6px;
+    font-size: .875rem;
+    font-variant-numeric: tabular-nums;
+    color: #f4ead4;
+  }
 }

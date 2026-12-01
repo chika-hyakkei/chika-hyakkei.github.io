@@ -40,3 +40,13 @@ test("publication checks the types and full regression suite before uploading",a
  assert.match(workflow,/npm run typecheck/);assert.match(workflow,/npm test/);
  assert.ok(workflow.indexOf("npm test")<workflow.indexOf("upload-pages-artifact"));
 });
+test("shows an explicit play entry and requires action for result publication or forfeiting a saved run",async()=>{
+ const page=await read("app/page.tsx");
+ assert.ok(page.indexOf("すぐ遊ぶ")<page.indexOf("職業・依頼を変更"));
+ assert.match(page,/保存してタイトルへ/);
+ assert.match(page,/続きから/);
+ assert.match(page,/confirmAbandon&&/);
+ assert.match(page,/onClick=\{\(\)=>void sendRanking\(\)\}/);
+ const finish=page.slice(page.indexOf("const finish="),page.indexOf("const openRanking="));
+ assert.doesNotMatch(finish,/sendRanking\(|setShowRanking\(true\)/);
+});
