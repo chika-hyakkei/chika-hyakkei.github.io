@@ -1,6 +1,8 @@
+import type { WeaponStyle } from "./items";
+
 export type MonsterVariant = "通常" | "凶暴" | "呪染" | "深淵";
 export type MonsterIntent = "attack" | "heavy" | "guard" | "charge" | "status";
-export type DamageKind = "physical" | "fire" | "ice" | "lightning" | "holy" | "blast";
+export type DamageKind = WeaponStyle | "fire" | "ice" | "lightning" | "holy" | "blast";
 export type MonsterTrait =
   | "none" | "coil" | "split" | "multiHit" | "drain" | "steal" | "shell" | "curseCounter" | "fireAbsorb" | "frenzy" | "blind"
   | "mudBlind" | "venomWeb" | "shieldWall" | "flameSurge" | "manaDrain" | "paralysis" | "bleeder" | "armorPierce" | "tripleHit"
@@ -14,10 +16,10 @@ export type MonsterRecord = {
 type BaseMonster = { base:string; weakness:string; action:string; resistance?:string };
 const bases: BaseMonster[] = [
   {base:"洞ミミズ",weakness:"雷",resistance:"氷",action:"締めつけ"},{base:"苔スライム",weakness:"炎",resistance:"雷",action:"分裂"},{base:"骨ネズミ",weakness:"聖",resistance:"斬撃",action:"連続噛みつき"},{base:"夜コウモリ",weakness:"炎",resistance:"氷",action:"吸血"},{base:"穴ゴブリン",weakness:"氷",resistance:"なし",action:"金貨盗み"},
-  {base:"岩トカゲ",weakness:"雷",resistance:"斬撃",action:"甲殻防御"},{base:"亡者の鎧",weakness:"雷",resistance:"斬撃",action:"呪いの剣"},{base:"火喰い虫",weakness:"氷",resistance:"炎",action:"火炎吸収"},{base:"影オオカミ",weakness:"炎",resistance:"なし",action:"瀕死連撃"},{base:"深層の目",weakness:"聖",resistance:"雷",action:"暗闇"},
+  {base:"岩トカゲ",weakness:"雷・打撃",resistance:"斬撃",action:"甲殻防御"},{base:"亡者の鎧",weakness:"雷",resistance:"斬撃",action:"呪いの剣"},{base:"火喰い虫",weakness:"氷・刺突",resistance:"炎",action:"火炎吸収"},{base:"影オオカミ",weakness:"炎・刺突",resistance:"なし",action:"瀕死連撃"},{base:"深層の目",weakness:"聖",resistance:"雷",action:"暗闇"},
   {base:"泥王子",weakness:"炎",action:"泥弾"},{base:"硝子蜘蛛",weakness:"打撃",action:"毒糸"},{base:"空洞兵",weakness:"雷",action:"盾構え"},{base:"灯火鬼",weakness:"氷",action:"火柱"},{base:"鉱脈蛇",weakness:"雷",action:"締めつけ"},
-  {base:"月喰い蛾",weakness:"炎",action:"眠り粉"},{base:"墓守犬",weakness:"聖",action:"出血"},{base:"黒潮魚",weakness:"雷",action:"水刃"},{base:"裂け兎",weakness:"炎",action:"三連撃"},{base:"鉄殻亀",weakness:"雷",action:"反撃"},
-  {base:"奈落蜂",weakness:"炎",action:"麻痺針"},{base:"鏡面騎士",weakness:"打撃",action:"反射"},{base:"星屑蛙",weakness:"氷",action:"回復"},{base:"虚ろ司祭",weakness:"聖",action:"呪詛"},{base:"深淵の手",weakness:"炎",action:"握り潰し"},
+  {base:"月喰い蛾",weakness:"炎・刺突",action:"眠り粉"},{base:"墓守犬",weakness:"聖",action:"出血"},{base:"黒潮魚",weakness:"雷",action:"水刃"},{base:"裂け兎",weakness:"炎",action:"三連撃"},{base:"鉄殻亀",weakness:"雷・打撃",resistance:"刺突",action:"反撃"},
+  {base:"奈落蜂",weakness:"炎・刺突",action:"麻痺針"},{base:"鏡面騎士",weakness:"打撃",action:"反射"},{base:"星屑蛙",weakness:"氷・刺突",action:"回復"},{base:"虚ろ司祭",weakness:"聖",action:"呪詛"},{base:"深淵の手",weakness:"炎",action:"握り潰し"},
 ];
 
 type Tactic = Pick<MonsterRecord,"trait"|"telegraph"|"hint"|"pattern"|"statusKind"|"hpScale"|"atkScale">;
@@ -88,16 +90,25 @@ export const BOSS_TACTICS: Record<number,BossTactic>={
 };
 
 export const monsterNameFor = (index: number) => MONSTER_CATALOG[Math.abs(index) % MONSTER_CATALOG.length].name;
-export const monsterRecordFor = (catalogId:string) => MONSTER_CATALOG.find(monster=>monster.id===catalogId)??MONSTER_CATALOG[0];
+const monstersById=new Map(MONSTER_CATALOG.map(monster=>[monster.id,monster]));
+export const monsterRecordFor = (catalogId:string) => monstersById.get(catalogId)??MONSTER_CATALOG[0];
 export const encodedMonsterKind=(catalogIndex:number)=>100+Math.max(0,Math.min(MONSTER_CATALOG.length-1,catalogIndex));
 export const monsterForBattle = (kind:number,floor:number) => {
   if(kind>=100)return MONSTER_CATALOG[Math.min(MONSTER_CATALOG.length-1,kind-100)];
   return floor<=20?MONSTER_CATALOG[Math.min(9,Math.max(0,kind))*4]:MONSTER_CATALOG[Math.abs(kind*4+Math.floor(floor/25))%MONSTER_CATALOG.length];
 };
 export const baseIndexForKind=(kind:number,floor:number)=>kind>=100?Math.floor((kind-100)/4):Math.max(0,Math.min(24,floor<=20?kind:Math.floor((Number(monsterForBattle(kind,floor).id.slice(1))-1)/4)));
-export const damageKindForWeakness=(weakness:string):DamageKind|undefined=>({"斬撃":"physical","打撃":"blast","炎":"fire","氷":"ice","雷":"lightning","聖":"holy"} as Record<string,DamageKind>)[weakness];
+const affinityKinds:Partial<Record<string,DamageKind>>={"斬撃":"physical","打撃":"strike","刺突":"pierce","炎":"fire","氷":"ice","雷":"lightning","聖":"holy"};
+export const damageKindForWeakness=(weakness:string)=>affinityKinds[weakness];
+const cachedAffinities=new Map<string,readonly DamageKind[]>();
+function affinitySet(name:string){
+  const cached=cachedAffinities.get(name);if(cached)return cached;
+  const kinds=name.split("・").map(damageKindForWeakness).filter((kind):kind is DamageKind=>kind!==undefined);
+  cachedAffinities.set(name,kinds);return kinds;
+}
 export const damageMultiplierFor=(monster:Pick<MonsterRecord,"weakness"|"resistance">,kind:DamageKind)=>{
-  if(damageKindForWeakness(monster.weakness)===kind)return 1.35;
-  if(damageKindForWeakness(monster.resistance)===kind)return .55;
+  const match=kind==="blast"?"strike":kind;
+  if(affinitySet(monster.weakness).includes(match))return 1.35;
+  if(affinitySet(monster.resistance).includes(match))return .55;
   return 1;
 };

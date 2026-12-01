@@ -4,6 +4,7 @@ import { ITEM_CATALOG, equipmentItems, itemById, type PassiveKey } from "./items
 import { descentLoanTier } from "./descent.ts";
 import { JOB_IDS } from "../shared/jobs.ts";
 import { carveRegionalLandmark } from "./regional-layout.ts";
+import { regionalBodyFor } from "./region-ecology.ts";
 import type { JobKey, GearKind, Gear, OwnedGear, Run, Point, Tile, DungeonEnemy, BattleEnemy, EnemyIntent, StatusKind, Status, SupplyId, QuestProgress } from "./game-types.ts";
 import type { QuestKey } from "./i18n.ts";
 export const W=13,H=11;
@@ -43,7 +44,7 @@ export const supplyUnavailableReason=(run:Run,id:SupplyId)=>{if((run.supplies[id
 export const passivePower=(run:Run,passive:PassiveKey)=>(Object.values(run.equipment).filter(Boolean) as OwnedGear[]).reduce((total,item)=>total+(item.passive===passive?(item.passiveValue??0):0),0);
 export const questTarget=(quest:QuestKey)=>quest==="slay"?8:quest==="descend"?10:quest==="chests"?3:0;
 export function stats(run:Run){ const j=JOBS[run.job], eq=Object.values(run.equipment).filter(Boolean) as OwnedGear[], relics=run.relics??[],test=run.testMode&&run.testPower?{hp:2000,mp:999,atk:999,def:500}:{hp:0,mp:0,atk:0,def:0}; return {maxHp:j.hp+(run.level-1)*5+eq.reduce((s,g)=>s+(g.hp||0),0)+(relics.includes("r4")?12:0)+test.hp,maxMp:j.mp+(run.level-1)*2+eq.reduce((s,g)=>s+(g.mp||0),0)+(relics.includes("r5")?5:0)+test.mp,atk:j.atk+(run.level-1)*2+eq.reduce((s,g)=>s+(g.atk||0),0)+(relics.includes("r7")?4:0)+test.atk,def:j.def+(run.level-1)+eq.reduce((s,g)=>s+(g.def||0),0)+test.def};}
-export function enemyFor(e:DungeonEnemy,floor:number):BattleEnemy{const final=e.boss&&floor===100,scale=floor+(e.boss?9:baseIndexForKind(e.kind,floor)*.35),rank=Math.floor(floor/30),boost=(1+rank*.22)*(1+Math.max(0,floor-25)*.007)*(final?1.28:1),record=monsterForBattle(e.kind,floor),catalogId=record.id;const baseName=e.graveEater?"遺品喰らい":final?"百景の奈落王":e.boss?BOSS_MONSTERS[e.kind%BOSS_MONSTERS.length]:record.name,name=`${baseName}${rank&&!final&&!e.graveEater?`＋${rank}`:""}`;const pressure=1/(1+Math.max(0,floor-12)*.00745);const hpScale=e.boss||e.graveEater?1:record.hpScale,atkScale=e.boss||e.graveEater?1:record.atkScale,hp=Math.floor(((e.graveEater?32:e.boss?55:13)+scale*(e.boss?8.5:3.7))*boost*hpScale),bossPattern=BOSS_TACTICS[floor]?.pattern;return{...e,name,catalogId,hp,maxHp:hp,atk:Math.floor(((e.graveEater?6:e.boss?7:4)+scale*(e.boss?2.15:1.45))*boost*atkScale*pressure),def:Math.floor(scale/(e.boss?2.5:3.2)*boost),gold:Math.floor(((e.boss?50:7)+scale*3.5)*boost),exp:Math.floor(((e.boss?32:8)+scale*3.4)*boost),intent:((e.boss&&bossPattern?.[0])||record.pattern[0]||intentFor(floor*7919+e.id,e.boss,0,floor)),turn:0,traitUsed:false};}
+export function enemyFor(e:DungeonEnemy,floor:number):BattleEnemy{const final=e.boss&&floor===100,scale=floor+(e.boss?9:baseIndexForKind(e.kind,floor)*.35),rank=Math.floor(floor/30),boost=(1+rank*.22)*(1+Math.max(0,floor-25)*.007)*(final?1.28:1),record=monsterForBattle(e.kind,floor),catalogId=record.id;const baseName=e.graveEater?"遺品喰らい":final?"百景の奈落王":e.boss?BOSS_MONSTERS[e.kind%BOSS_MONSTERS.length]:record.name,name=`${baseName}${rank&&!final&&!e.graveEater?`＋${rank}`:""}`;const pressure=1/(1+Math.max(0,floor-12)*.00595);const hpScale=e.boss||e.graveEater?1:record.hpScale,atkScale=e.boss||e.graveEater?1:record.atkScale,hp=Math.floor(((e.graveEater?32:e.boss?55:13)+scale*(e.boss?8.5:3.7))*boost*hpScale),bossPattern=BOSS_TACTICS[floor]?.pattern;return{...e,name,catalogId,hp,maxHp:hp,atk:Math.floor(((e.graveEater?6:e.boss?7:4)+scale*(e.boss?2.15:1.45))*boost*atkScale*pressure),def:Math.floor(scale/(e.boss?2.5:3.2)*boost),gold:Math.floor(((e.boss?50:7)+scale*3.5)*boost),exp:Math.floor(((e.boss?32:8)+scale*3.4)*boost),intent:((e.boss&&bossPattern?.[0])||record.pattern[0]||intentFor(floor*7919+e.id,e.boss,0,floor)),turn:0,traitUsed:false};}
 export function nextIntentFor(b:BattleEnemy,floor:number,turn:number):EnemyIntent{const record=monsterRecordFor(b.catalogId),boss=BOSS_TACTICS[floor],hpRate=b.hp/Math.max(1,b.maxHp);let pattern=(b.boss&&boss?.pattern)||record.pattern;if(b.boss&&boss&&hpRate<=.5)pattern=boss.phasePattern;else if(!b.boss&&record.trait==="frenzy"&&hpRate<=.25)pattern=["heavy","attack","heavy"];const index=b.boss&&floor===100&&b.phaseStartTurn!==undefined?Math.max(0,turn-b.phaseStartTurn):turn;return(pattern[index%pattern.length]??intentFor(floor*7919+b.id,b.boss,turn,floor)) as EnemyIntent;}
 export function intentFor(seed:number,boss:boolean,turn:number,floor=1):EnemyIntent{const r=nextRandom((seed+turn*2654435761)>>>0)[0];if(floor>=11&&r>.9)return"status";if(boss&&r>.72)return"heavy";if(r<.5)return"attack";if(r<.7)return"heavy";if(r<.86)return"guard";return"charge";}
 // The first descent uses compact, connected rooms inside the standard map grid.
@@ -88,7 +89,14 @@ export function generateFloor(floor: number, inputSeed: number, intro=false) {
   const floors:Point[]=[]; for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(map[y][x]==="."&&!(x===player.x&&y===player.y))floors.push({x,y}); floors.sort(()=>rand()-.5);
   const chestCount=1+Math.floor(rand()*3); const opened:number[]=[]; for(let i=0;i<chestCount;i++){const p=floors.pop();if(p)map[p.y][p.x]="$";}
   if(floor%3===0){const p=floors.pop();if(p)map[p.y][p.x]="S";}
-  const enemies:DungeonEnemy[]=[]; const count=3+Math.floor(rand()*3); for(let i=0;i<count;i++){const p=floors.pop();if(p){let kind:number;if(floor<=20)kind=Math.min(9,Math.floor((floor-1)/2)+Math.floor(rand()*3));else{const [baseMin,baseMax]=floor<=40?[0,14]:floor<=60?[5,19]:floor<=80?[10,24]:[0,24],variantMin=floor<=40?0:floor<=60?1:floor<=80?2:0,variantMax=floor<=40?1:floor<=60?2:3;const base=baseMin+Math.floor(rand()*(baseMax-baseMin+1)),variant=variantMin+Math.floor(rand()*(variantMax-variantMin+1));kind=encodedMonsterKind(base*4+variant);}enemies.push({id:i+1,x:p.x,y:p.y,kind,boss:false});}}
+  const enemies:DungeonEnemy[]=[];const count=3+Math.floor(rand()*3);
+  for(let i=0;i<count;i++){
+    const point=floors.pop();if(!point)break;
+    const body=regionalBodyFor(floor,rand(),i===0);
+    const [low,high]=floor<=40?[0,1]:floor<=60?[1,2]:floor<=80?[2,3]:[0,3];
+    const kind=floor<=20?body:encodedMonsterKind(body*4+low+Math.floor(rand()*(high-low+1)));
+    enemies.push({...point,id:i+1,kind,boss:false});
+  }
   if(floor%10===0) enemies.push({id:99,x:stairs.x,y:stairs.y,kind:Math.floor(floor/10-1),boss:true});
   const landmark=carveRegionalLandmark(map,floor,seed,[player,...enemies]);
   const seen=Array.from({length:H},()=>Array(W).fill(false)); reveal(seen,player);

@@ -48,7 +48,17 @@
 .wardrobe-colors button i{flex:none;width:12px;height:12px;border:1px solid #ded2bb}
 .wardrobe-colors button small{display:block;margin-top:2px;font-size:.65rem;color:#cec6b6}
 .clear-wardrobe{color:#f5d68c}
+.archive-switch{display:flex;gap:8px;margin:10px 0;justify-content:center}
+.archive-switch button{min-height:44px;padding:6px 9px}
+.archive-switch button[aria-pressed="true"]{border-color:#e3bd77;background:#40331d}
+.archive-monster.portrait-found{font-size:3.3px;--pixel-1:#332d43;--pixel-3:#fff1be}
+.archive-monster.portrait-found.variant-1{--pixel-3:#ff6862}
+.archive-monster.portrait-found.variant-2{--pixel-3:#e1aeff}
+.archive-monster.portrait-found.variant-3{--pixel-3:#d9ffae}
 .battle .battle-actions button { min-height: 44px; }
+.battle .battle-actions:not(.secondary-actions) button{font-size:clamp(.86rem,3.7vw,1.08rem)}
+.battle .battle-actions:not(.secondary-actions) button>span{font:inherit}
+.battle .battle-actions:not(.secondary-actions) button>small{font-size:.72em}
 .battle .battle-actions:not(.secondary-actions) {
   grid-template-columns: repeat(3,minmax(0,1fr));
 }

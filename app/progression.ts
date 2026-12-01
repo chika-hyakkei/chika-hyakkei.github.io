@@ -1,8 +1,18 @@
-import type { Run, Meta, Result, OwnedGear, JobKey } from "./game-types.ts";
+import type { Run, Meta, Result, OwnedGear, JobKey, BattleEnemy } from "./game-types.ts";
 import { questProgressFor } from "./game-rules.ts";
 import { FINAL_TITLE } from "./wardrobe.ts";
 export const lostGear=(run:Run)=>[...run.inventory,...Object.values(run.equipment).filter((item):item is OwnedGear=>Boolean(item))].filter(item=>!item.loaned);
 export const titleFor=(mastery:number)=>mastery>=30?"百景を越えた者":mastery>=15?"深層の常連":mastery>=5?"坑道の熟練者":"駆け出し探索者";
+export const bossArchiveKey=(floor:number)=>`boss-${floor}`;
+export function recordBestiary(meta:Meta,run:Pick<Run,"floor"|"testMode">,enemy:BattleEnemy,defeated=false):Meta{
+  if(run.testMode||enemy.graveEater)return meta;
+  if(enemy.boss&&(run.floor<10||run.floor>100||run.floor%10!==0))return meta;
+  const key=enemy.boss?bossArchiveKey(run.floor):enemy.catalogId;
+  const prior=meta.bestiary[key];
+  if(!defeated&&prior!==undefined)return meta;
+  return {...meta,bestiary:{...meta.bestiary,[key]:(prior??0)+Number(defeated)},
+    deepestSafeFloor:enemy.boss&&defeated?Math.max(meta.deepestSafeFloor,Math.min(91,run.floor+1)):meta.deepestSafeFloor};
+}
 export function questMasteryBonus(run:Run,reason:Result["reason"]){
   if(run.testMode||run.route!=="normal"||reason==="abandon")return 0;
   const progress=questProgressFor(run);

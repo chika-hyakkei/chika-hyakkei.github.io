@@ -3,7 +3,7 @@ import test from "node:test";
 import { createRun } from "../app/run-factory.ts";
 import { descendTo, stepDungeon } from "../app/exploration.ts";
 import { buyFromMerchant, equipFromBag, merchantOffers, potionCost, sellToMerchant } from "../app/shop-rules.ts";
-import { runCampaignAudit, simulateCampaign } from "../scripts/campaign-audit.mjs";
+import { runCampaignAudit, simulateCampaign, survivesPotionTurn } from "../scripts/campaign-audit.mjs";
 
 test("the campaign traverses real maps, buys supplies, and reproduces each seed",()=>{
  const first=simulateCampaign(2654435761,"warrior","sustain",true,{intro:true});
@@ -11,9 +11,19 @@ test("the campaign traverses real maps, buys supplies, and reproduces each seed"
  assert.deepEqual(first,second);
  assert.ok(first.steps>10&&first.turns>0&&first.opened>0&&first.shopVisits>0);
  assert.ok(first.reached[4]);
+ assert.equal(first.potions,1+first.potionFlow.fromChests+first.potionFlow.fromShops-first.potionFlow.used);
  const report=runCampaignAudit(1,{jobs:["warrior"],builds:["attack","guard"]});
  assert.equal(report.trials,4);
  assert.equal(report.cohorts.length,4);
+});
+
+test("a potion diagnostic replays only the terminal turn and leaves the source untouched",()=>{
+ const run=stepDungeon(createRun("warrior",1,0,"AUDIT","potion",true),1,0);
+ const recoverable={...run,hp:2,potions:0};
+ assert.equal(survivesPotionTurn(recoverable),true);
+ assert.equal(recoverable.potions,0);
+ assert.equal(recoverable.hp,2);
+ assert.equal(survivesPotionTurn({...recoverable,battle:{...run.battle,atk:100}}),false);
 });
 
 test("walking uses the same encounter and floor-recovery rules as the interface",()=>{

@@ -1,6 +1,7 @@
 import { localizedItem } from "./content-localization.ts";
 import { forgeGear, gear, stats } from "./game-rules.ts";
 import { itemById } from "./items.ts";
+import { regionalEcologyFor } from "./region-ecology.ts";
 import type { Gear, GearKind, Run } from "./game-types.ts";
 
 const DEEP_FORGE_NAMES: Record<GearKind, string[]> = {
@@ -13,7 +14,9 @@ export function merchantOffers(floor:number):Gear[] {
   const tier=Math.min(5,Math.max(1,Math.ceil(floor/20))), forge=Math.floor(floor/20);
   return (["weapon","armor","accessory"] as const).map((kind,index)=>{
     const stock=gear.filter(item=>item.kind===kind&&Math.abs(item.tier-tier)<=1);
-    const base=stock[(Math.floor(floor/3)+index*7)%stock.length];
+    const rotating=stock[(Math.floor(floor/3)+index*7)%stock.length];
+    const family=regionalEcologyFor(floor).weaponFamily;
+    const base=kind==="weapon"?stock.find(item=>item.id===`w${family}-${rotating.tier}`)??rotating:rotating;
     const suffixes=DEEP_FORGE_NAMES[kind];
     const name=floor>=30?`${base.name.replace(/^[⚔▣◉]\s/,"")}・${suffixes[(Math.floor(floor/10)+index)%suffixes.length]}`:base.name;
     return {...forgeGear(base,forge),name:`${name}${forge?`＋${forge}`:""}`};
@@ -34,6 +37,7 @@ function limitVitals(run:Run):Run {
 }
 
 export function equipFromBag(run:Run,uid:number):Run {
+  if(run.phase==="battle")return run;
   const item=run.inventory.find(item=>item.uid===uid);
   if(!item)return run;
   const old=run.equipment[item.kind];

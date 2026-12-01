@@ -4,6 +4,7 @@ import { translate } from "./i18n.ts";
 import type { Run, GameNotice } from "./game-types.ts";
 const itemName=(id?:string)=>{const item=id?itemById(id.split("-f")[0]):undefined;return item?localizedItem("en",item).name:"equipment";};
 const intentNames={attack:"Attack",heavy:"Heavy Attack",guard:"Guard",charge:"Charge",status:"Ailment"};
+const impactText={weak:"Hit a weakness!",resisted:"The enemy resisted that hit.",reflected:"The enemy reflected the attack.",absorbed:"The enemy absorbed the fire.",missed:"Blindness made the attack miss."};
 export function englishGameNotice(run:Run):string|null {
   const notice=run.notice;if(!notice)return null;
   if(notice.type==="message")return notice.en;
@@ -11,6 +12,7 @@ export function englishGameNotice(run:Run):string|null {
   const names:Record<string,string>={attack:"Attack",guard:"Guard",potion:"Potion",bomb:"Blast Stone",flee:"Escape",enemy:"Enemy turn"};
   const command=notice.command==="skill1"||notice.command==="skill2"?translate("en",("job."+run.job+"."+notice.command) as Parameters<typeof translate>[1]):notice.command.startsWith("c")?itemName(notice.command):names[notice.command]??notice.command;
   return [command+".",notice.enemyDamage?"Dealt "+notice.enemyDamage+" damage.":"",notice.playerDamage?"Took "+notice.playerDamage+" damage.":"",
+    notice.impact?impactText[notice.impact]:"",
     notice.healing?"Recovered "+notice.healing+" HP.":"",notice.enemyHealing?"Enemy recovered "+notice.enemyHealing+" HP.":"",
     notice.mpChange?"MP "+(notice.mpChange>0?"+":"")+notice.mpChange+".":"",
     notice.enemyIntent?"Enemy action: "+intentNames[notice.enemyIntent]+".":"",

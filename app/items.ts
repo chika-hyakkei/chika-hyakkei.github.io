@@ -2,6 +2,12 @@ export type ItemCategory = "weapon" | "armor" | "accessory" | "consumable" | "re
 export type EquipmentCategory = Extract<ItemCategory, "weapon" | "armor" | "accessory">;
 export type PassiveKey = "vampire" | "critical" | "guardCounter" | "mpFlow" | "statusResist" | "lastStand";
 export type ItemStats = { atk?: number; def?: number; hp?: number; mp?: number };
+export type WeaponStyle = "physical" | "strike" | "pierce";
+export const WEAPON_STYLE_LABELS:Record<WeaponStyle,{ja:string;en:string}>={
+  physical:{ja:"斬撃",en:"Slash"},
+  strike:{ja:"打撃",en:"Impact"},
+  pierce:{ja:"刺突",en:"Pierce"},
+};
 export type ItemRecord = {
   id: string;
   name: string;
@@ -11,6 +17,7 @@ export type ItemRecord = {
   stats?: ItemStats;
   passive?: PassiveKey;
   passiveValue?: number;
+  weaponStyle?: WeaponStyle;
 };
 
 export const PASSIVE_LABELS: Record<PassiveKey, string> = {
@@ -32,6 +39,7 @@ const passiveDescription = (passive: PassiveKey, value: number) => ({
 })[passive];
 
 const weaponFamilies = ["短剣", "剣", "斧", "槌", "杖", "槍"];
+const weaponStyles:readonly WeaponStyle[]=["pierce","physical","physical","strike","strike","pierce"];
 const armorFamilies = ["旅装", "革鎧", "鎖帷子", "胸当て", "法衣", "重鎧"];
 const stages = ["粗末な", "鍛えた", "銀の", "黒鋼の", "奈落の"];
 const weaponPassives: PassiveKey[] = ["critical", "lastStand", "vampire", "guardCounter", "mpFlow", "statusResist"];
@@ -40,7 +48,7 @@ const accessories = ["力の指輪", "守り石", "命の首飾り", "魔力の�
 const consumables: Array<[string, string]> = [
   ["回復薬", "最大HPの45%（最低18HP）回復し、状態異常を解除"],
   ["万能薬", "すべての状態異常を解除"],
-  ["爆裂石", "敵最大HPに応じた無属性の大ダメージ"],
+  ["爆裂石", "敵最大HPに応じた爆発。打撃に弱い敵に有効"],
   ["火炎瓶", "炎属性の大ダメージ"],
   ["氷結札", "氷属性の傷を与え、敵の行動を時々止める"],
   ["雷鳴玉", "雷属性の大ダメージ"],
@@ -83,7 +91,8 @@ export const ITEM_CATALOG: ItemRecord[] = [
   ...weaponFamilies.flatMap((family, familyIndex) => stages.map((stage, stageIndex) => {
     const tier = stageIndex + 1, passive = weaponPassives[familyIndex], value = passive === "vampire" ? 4 + tier : passive === "critical" ? 4 + tier * 2 : passive === "guardCounter" ? 18 + tier * 3 : passive === "mpFlow" ? 1 : passive === "statusResist" ? 8 + tier * 3 : 12 + tier * 4;
     const stats = { atk: 2 + tier * 2 + Math.floor(familyIndex / 2) };
-    return { id:`w${familyIndex+1}-${tier}`, name:`${stage}${family}`, category:"weapon" as const, tier, effect:`攻撃 +${stats.atk}・${passiveDescription(passive,value)}`, stats, passive, passiveValue:value };
+    const weaponStyle=weaponStyles[familyIndex];
+    return { id:`w${familyIndex+1}-${tier}`, name:`${stage}${family}`, category:"weapon" as const, tier, effect:`${WEAPON_STYLE_LABELS[weaponStyle].ja}・攻撃 +${stats.atk}・${passiveDescription(passive,value)}`, stats, passive, passiveValue:value,weaponStyle };
   })),
   ...armorFamilies.flatMap((family, familyIndex) => stages.map((stage, stageIndex) => {
     const tier = stageIndex + 1, passive = armorPassives[familyIndex], value = passive === "vampire" ? 3 + tier : passive === "critical" ? 3 + tier * 2 : passive === "guardCounter" ? 16 + tier * 3 : passive === "mpFlow" ? 1 : passive === "statusResist" ? 10 + tier * 4 : 12 + tier * 4;
@@ -95,5 +104,8 @@ export const ITEM_CATALOG: ItemRecord[] = [
   ...relics.map(([name,effect],index)=>({ id:`r${index+1}`, name, category:"relic" as const, tier:index+1, effect })),
 ];
 
-export const itemById = (id: string) => ITEM_CATALOG.find(item => item.id === id);
+const itemsById=new Map(ITEM_CATALOG.map(item=>[item.id,item]));
+export const itemById = (id: string) => itemsById.get(id);
+export const weaponStyleFor=(weapon:{id:string}|null|undefined):WeaponStyle=>
+  weapon?itemById(weapon.id.split("-f")[0])?.weaponStyle??"physical":"physical";
 export const equipmentItems = ITEM_CATALOG.filter((item): item is ItemRecord & { category: EquipmentCategory } => item.category === "weapon" || item.category === "armor" || item.category === "accessory");

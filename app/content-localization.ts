@@ -1,5 +1,6 @@
 import type { Locale } from "./i18n";
 import type { ItemRecord, PassiveKey } from "./items";
+import { WEAPON_STYLE_LABELS } from "./items.ts";
 import type { MonsterRecord } from "./monsters";
 import type { BossTactic } from "./monsters";
 import type { DepthTheme } from "./depth-themes";
@@ -39,7 +40,7 @@ const accessories = ["Ring of Might","Guard Stone","Life Pendant","Mana Ring","G
 const consumables: Array<[string,string]> = [
   ["Potion","Restore 45% max HP (at least 18) and cure ailments"],
   ["Panacea","Cure all status ailments"],
-  ["Blast Stone","Heavy non-elemental damage based on enemy max HP"],
+  ["Blast Stone","Damage based on enemy max HP; exploits impact weakness"],
   ["Fire Flask","Heavy fire damage"],
   ["Ice Talisman","Ice damage with a chance to stop the enemy"],
   ["Thunder Orb","Heavy lightning damage"],
@@ -68,6 +69,7 @@ function englishItemEffect(item: ItemRecord) {
     item.stats?.hp ? `Max HP +${item.stats.hp}` : "",
     item.stats?.mp ? `Max MP +${item.stats.mp}` : "",
     item.passive ? passiveEffectEnglish(item.passive, item.passiveValue ?? 0) : "",
+    item.weaponStyle ? WEAPON_STYLE_LABELS[item.weaponStyle].en : "",
   ].filter(Boolean);
   return stats.join(" · ");
 }
@@ -96,7 +98,8 @@ const hints = [
   "Guard the ailment warning to shorten blindness.","Guard the ailment warning and keep poison to one turn.","Recover or guard until its shield drops.","Always guard the heavy attack after a charge.","Use skills early and force a short fight.","Guard the ailment warning to shorten paralysis.","Guard the ailment warning and cure bleeding early.","Keep HP high; even normal attacks are dangerous.","Guard even a normal attack warning when HP is low.","Do not attack while it is guarding.",
   "Exploit its weakness before paralysis piles up.","Use physical damage or a Blast Stone, not elemental magic.","It heals while guarding or charging; burst it down.","Guard the ailment warning and cure a curse quickly.","Heal before falling below 35% HP.",
 ];
-const affinities: Record<string,string> = { "斬撃":"Slash","打撃":"Impact","炎":"Fire","氷":"Ice","雷":"Lightning","聖":"Holy","なし":"None" };
+const affinities: Record<string,string> = { "斬撃":"Slash","打撃":"Impact","刺突":"Pierce","炎":"Fire","氷":"Ice","雷":"Lightning","聖":"Holy","なし":"None" };
+const localAffinity=(name:string)=>name.split("・").map(part=>affinities[part]??part).join(" / ");
 const variants = ["", "Savage ", "Cursed ", "Abyssal "];
 
 export function localizedMonster(locale: Locale, monster: MonsterRecord) {
@@ -110,8 +113,8 @@ export function localizedMonster(locale: Locale, monster: MonsterRecord) {
     base: monsterBases[index],
     variant: (["Normal","Savage","Cursed","Abyssal"] as const)[variant],
     floor: monster.floor.replace("〜100階", "–100F"),
-    weakness: affinities[monster.weakness] ?? monster.weakness,
-    resistance: affinities[monster.resistance] ?? monster.resistance,
+    weakness:localAffinity(monster.weakness),
+    resistance:localAffinity(monster.resistance),
     action: `${actions[index]}${actionSuffix}`,
     telegraph: telegraphs[index],
     hint: hints[index],
@@ -124,7 +127,7 @@ const bossHints = ["Guard the heavy attack after a charge. Guard the poison warn
 export function localizedBossTactic(locale: Locale, floor: number, tactic: BossTactic) {
   if (locale === "ja") return tactic;
   const index = Math.max(0, Math.min(9, Math.floor(floor/10)-1));
-  return { ...tactic, telegraph: bossTelegraphs[index], hint: bossHints[index], weakness: affinities[tactic.weakness] ?? tactic.weakness, resistance: affinities[tactic.resistance] ?? tactic.resistance };
+  return { ...tactic, telegraph: bossTelegraphs[index], hint: bossHints[index], weakness: localAffinity(tactic.weakness), resistance: localAffinity(tactic.resistance) };
 }
 export function localizedBattleName(locale: Locale, monster: MonsterRecord, floor: number, boss: boolean, graveEater = false) {
   if (locale === "ja") {

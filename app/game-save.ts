@@ -68,6 +68,7 @@ function normalizeNotice(value:unknown):GameNotice|undefined {
   if(value.type==="chest")return typeof value.category==="string"&&(value.itemId===undefined||typeof value.itemId==="string")&&(value.amount===undefined||integer(value.amount))?value as GameNotice:undefined;
   if(value.type!=="combat"||typeof value.command!=="string"||!Array.isArray(value.status)||!value.status.every(s=>statusKinds.includes(s))||typeof value.victory!=="boolean"||typeof value.dead!=="boolean")return undefined;
   if(!["playerDamage","enemyDamage","healing","enemyHealing"].every(key=>integer(value[key]))||!Number.isSafeInteger(value.mpChange)||value.enemyIntent!==undefined&&!intents.includes(String(value.enemyIntent)))return undefined;
+  if(value.impact!==undefined&&(typeof value.impact!=="string"||!["weak","resisted","reflected","absorbed","missed"].includes(value.impact)))return {...value,impact:undefined} as GameNotice;
   return value as GameNotice;
 }
 export function normalizeRun(value:unknown):Run|null {

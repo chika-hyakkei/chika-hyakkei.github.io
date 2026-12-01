@@ -132,12 +132,23 @@ function actionFor(run,readWarnings,lastAction){
  return best;
 }
 
+// Diagnostic only: this result never enters the automated player's decision.
+export function survivesPotionTurn(run){
+ const start={...run,potions:Math.max(1,run.potions)};
+ const result=resolveBattleAction(start,"potion");
+ const pending=result.run.pendingEnemyTurn;
+ if(!pending||result.death||result.run.potions===start.potions)return false;
+ const reply=resolveEnemyTurn({...result.run,pendingEnemyTurn:null},pending.battle,pending.message,pending.skip);
+ return !reply.death&&reply.run.hp>0;
+}
+
 export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false}={}){
  const build=builds[buildName];
  let run=createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro);
  let steps=0,turns=0,encounters=0,shopVisits=0,cause=null,lastAction=null,shopped=false,visits=new Map();
  let floorChestStart=0,resourceLessTurns=0,waitMs=0,turnsInBattle=0;
  let finalFight=false,finalPhaseTwo=false;
+ const potionFlow={fromChests:0,fromShops:0,used:0,emptyButPotionCouldSurvive:0,heldAndPotionCouldSurvive:0};
  const reached={1:{level:1,hp:run.hp,potions:1}}, defeatedBosses=[];
  for(let event=0;event<20000;event++){
   const previousFloor=run.floor,previousPhase=run.phase;
@@ -150,11 +161,15 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    const next=nextStep(run,visits,shopped,run.chestsOpened-floorChestStart,buildName);
    if(!next){cause="unreachable";break;}
    visits.set(key(run.player),(visits.get(key(run.player))??0)+1);
+   const stock=run.potions;
    run=stepDungeon(run,...next);
+   potionFlow.fromChests+=Math.max(0,run.potions-stock);
    steps++;
    if(run.phase==="battle"){encounters++;lastAction=null;turnsInBattle=0;}
   }else if(run.phase==="shop"){
+   const stock=run.potions;
    run=trade(run,build);
+   potionFlow.fromShops+=Math.max(0,run.potions-stock);
    if(!shopped)shopVisits++;
    shopped=true;
   }else if(run.phase==="battle"){
@@ -164,20 +179,29 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    }
    if(++turnsInBattle>100){cause="stalemate";break;}
    const action=actionFor(run,readWarnings,lastAction);
+   const before=run;
+   const noteDeath=(death)=>{
+    cause=death.cause;
+    if(action!=="potion"&&survivesPotionTurn(before)){
+     if(before.potions)potionFlow.heldAndPotionCouldSurvive++;
+     else potionFlow.emptyButPotionCouldSurvive++;
+    }
+   };
    if(!run.potions&&run.hp/stats(run).maxHp<.4)resourceLessTurns++;
    lastAction=action;
    const outcome=action.startsWith("c")?resolveSupply(run,action):resolveBattleAction(run,action);
    run=outcome.run;
+   potionFlow.used+=Math.max(0,before.potions-run.potions);
    turns++;
    waitMs+=PLAYER_IMPACT_DELAY_MS;
-   if(outcome.death){cause=outcome.death.cause;break;}
+   if(outcome.death){noteDeath(outcome.death);break;}
    if(outcome.victory?.boss)defeatedBosses.push(run.floor);
    const pending=run.pendingEnemyTurn;
    if(pending){
     const reply=resolveEnemyTurn({...run,pendingEnemyTurn:null},pending.battle,pending.message,pending.skip);
     run=reply.run;
     waitMs+=ENEMY_IMPACT_DELAY_MS+210;
-    if(reply.death){cause=reply.death.cause;break;}
+    if(reply.death){noteDeath(reply.death);break;}
     if(reply.victory?.boss)defeatedBosses.push(run.floor);
    }
   }else if(run.phase==="relicChoice"){
@@ -197,7 +221,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
  const cleared=run.phase==="ending"&&defeatedBosses.includes(100);
  return {seed,job,build:buildName,readWarnings,intro,floor:run.floor,cleared,cause:cleared?null:cause??"step_limit",
   reached,defeatedBosses,steps,turns,encounters,shopVisits,opened:run.chestsOpened,resourceLessTurns,
-  potions:run.potions,level:run.level,hp:run.hp,finalFight,finalPhaseTwo,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
+  potions:run.potions,potionFlow,level:run.level,hp:run.hp,finalFight,finalPhaseTwo,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
 }
 
 export function runCampaignAudit(seeds=1000,options={}){
@@ -208,12 +232,13 @@ export function runCampaignAudit(seeds=1000,options={}){
  const cohorts=[];
  for(const readWarnings of tactics)for(const job of jobs)for(const build of loadouts){
   const row={job,build,readWarnings,trials:seeds,clears:0,reached:{},deaths:{},failuresByFloor:{},deathsWithoutPotion:0,resourceLessTurns:0,
-   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0,finalFights:0,finalPhasesTwo:0};
+   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0,finalFights:0,finalPhasesTwo:0,potionFlow:{}};
   for(let i=1;i<=seeds;i++){
    const result=simulateCampaign(Math.imul(i+seedOffset,0x9e3779b1)>>>0,job,build,readWarnings,options);
    row.clears+=Number(result.cleared);
    row.finalFights+=Number(result.finalFight);
    row.finalPhasesTwo+=Number(result.finalPhaseTwo);
+   for(const [key,count] of Object.entries(result.potionFlow))row.potionFlow[key]=(row.potionFlow[key]??0)+count;
    if(result.cause){
     row.deaths[result.cause]=(row.deaths[result.cause]??0)+1;
     row.failuresByFloor[result.floor]=(row.failuresByFloor[result.floor]??0)+1;
@@ -255,6 +280,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const group=cohorts.filter(row=>row.job===job);
     return [job,{reach100:group.reduce((sum,row)=>sum+(row.reached[100]?.count??0),0),clears:group.reduce((sum,row)=>sum+row.clears,0)}];
    })),
+   potionFlow:cohorts.reduce((totals,row)=>{
+    for(const [key,count] of Object.entries(row.potionFlow))totals[key]=(totals[key]??0)+count;
+    return totals;
+   },{}),
    causes:cohorts.reduce((totals,row)=>{
     for(const [reason,count] of Object.entries(row.deaths))totals[reason]=(totals[reason]??0)+count;
     return totals;
