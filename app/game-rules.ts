@@ -33,7 +33,7 @@ export const INTENTS: Record<EnemyIntent, { label: string; detail: string; multi
 };
 export const statusName: Record<StatusKind,string>={poison:"毒",bleed:"出血",curse:"呪い",blind:"暗闇",paralysis:"麻痺"};
 export const SKILL_COSTS: Record<JobKey,[number,number]>={warrior:[3,2],thief:[3,3],priest:[4,3],mage:[4,5],knight:[3,3],sage:[5,6],samurai:[4,3],alchemist:[5,6]};
-export const statusFor=(b:BattleEnemy,floor:number):StatusKind=>(BOSS_TACTICS[floor]?.statusKind??monsterRecordFor(b.catalogId).statusKind??(["poison","bleed","curse","blind","paralysis"] as StatusKind[])[(b.kind+b.turn+floor)%5]) as StatusKind;
+export const statusFor=(b:BattleEnemy,floor:number):StatusKind=>((b.boss?BOSS_TACTICS[floor]?.statusKind:undefined)??monsterRecordFor(b.catalogId).statusKind??(["poison","bleed","curse","blind","paralysis"] as const)[(b.kind+b.turn+floor)%5]);
 export const statusDamage=(statuses:Status[])=>statuses.reduce((total,s)=>total+(s.kind==="poison"?3:s.kind==="bleed"?4:0),0);
 export const statusText=(statuses:Status[])=>statuses.length?` 現在：${statuses.map(s=>`${statusName[s.kind]} ${s.turns}T`).join("・")}。`:"";
 export const supplyCount=(supplies:Run["supplies"])=>SUPPLY_IDS.reduce((total,id)=>total+(supplies[id]??0),0);

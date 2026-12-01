@@ -5,7 +5,7 @@ import { gear, openChest, questProgressFor, relicOffers, enemyFor, stats } from 
 import { defaultMeta, normalizeMeta, normalizeRun } from "../app/game-save.ts";
 import { saveRecoverable, loadRecoverable } from "../app/storage.ts";
 import { updateMetaAfterRun, recoverGraveItem } from "../app/progression.ts";
-import { resolveBattleAction, resolveEnemyTurn, victoryRun } from "../app/battle-engine.ts";
+import { forecastEnemyTurn, resolveBattleAction, resolveEnemyTurn, victoryRun } from "../app/battle-engine.ts";
 import { MONSTER_CATALOG, encodedMonsterKind } from "../app/monsters.ts";
 import { recordRunStart, recordFloor, recordRunEnd, emptyTelemetry, normalizeTelemetry } from "../app/telemetry.ts";
 import { englishGameNotice } from "../app/game-feedback.ts";
@@ -15,6 +15,48 @@ const combat=(trait="none",job="warrior",floor=41)=>{
  const b=enemyFor({id:1,x:1,y:1,kind:encodedMonsterKind(index),boss:false},floor);
  return {...run,level:50,hp:1000,mp:100,battle:b,phase:"battle"};
 };
+test("foreshadows the normal enemy's own ailment on a boss floor",()=>{
+ const run=combat("venomWeb","warrior",30);
+ run.battle.intent="status";
+ assert.equal(forecastEnemyTurn(run).ailment,"poison");
+ assert.deepEqual(resolveEnemyTurn(run,run.battle,"").run.statuses,[{kind:"poison",turns:3}]);
+ assert.deepEqual(resolveEnemyTurn({...run,guard:.4},run.battle,"").run.statuses,[{kind:"poison",turns:1}]);
+});
+test("an ailment ticks even when the enemy charges, guards, or is frozen",()=>{
+ const run={...combat("coil"),statuses:[{kind:"poison",turns:1}]};
+ for(const [intent,skip] of [["charge",false],["guard",false],["attack",true]]){
+  const next=resolveEnemyTurn(run,{...run.battle,intent},"",skip);
+  assert.equal(next.run.hp,run.hp-3);
+  assert.deepEqual(next.run.statuses,[]);
+ }
+ const death=resolveEnemyTurn({...run,hp:3},{...run.battle,intent:"charge"},"");
+ assert.equal(death.death.cause,"status");
+ const heavy=resolveEnemyTurn({...run,hp:1},{...run.battle,intent:"heavy"},"");
+ assert.equal(heavy.death.cause,"heavy");
+});
+test("forecast includes actual attack variance before and after Guard",()=>{
+ const run=combat("armorPierce","warrior",61);
+ run.battle.intent="heavy";
+ const forecast=forecastEnemyTurn(run);
+ for(const [guard,range] of [[0,forecast.hit],[.4,forecast.guarded]]){
+  for(let seed=0;seed<3;seed++){
+   const actual=resolveEnemyTurn({...run,seed,guard},run.battle,"").run;
+   assert.ok(run.hp-actual.hp>=range[0]&&run.hp-actual.hp<=range[1]);
+  }
+ }
+});
+test("a potion is not spent at full health unless there is an ailment to cure",()=>{
+ const run=combat(),full={...run,hp:stats(run).maxHp};
+ const unchanged=resolveBattleAction(full,"potion").run;
+ assert.equal(unchanged.potions,full.potions);
+ assert.equal(unchanged.pendingEnemyTurn,null);
+ assert.match(englishGameNotice(unchanged),/HP is full/);
+ const poison={...full,statuses:[{kind:"poison",turns:1}]};
+ const cured=resolveBattleAction(poison,"potion").run;
+ assert.equal(cured.potions,full.potions-1);
+ assert.deepEqual(cured.statuses,[]);
+ assert.ok(cured.pendingEnemyTurn);
+});
 test("chests use independent rolls and make all 80 equipment IDs obtainable",()=>{
  const found=new Set();
  for(const floor of [1,21,41,61,81]){

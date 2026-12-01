@@ -1,0 +1,33 @@
+.battle.modal {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.battle-live-log {
+  position: relative;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #53595a;
+  background: #101518;
+  color: #edf0e6;
+  text-align: left;
+  font-size: .875rem;
+  line-height: 1.45;
+}
+
+.battle .gem-caption,
+.battle .gem-caption > em,
+.battle .enemy-intent small,
+.battle .enemy-intent span {
+  font-size: .875rem;
+}
+
+.battle .enemy-intent b { font-size: 1rem; }
+.battle .battle-actions button { min-height: 44px; }
+
+@media (max-width: 600px) {
+  .battle.modal { max-height: calc(100dvh - 14px); }
+  .battle .enemy-intent { width: 100%; }
+  .battle .monster { height: 100px; }
+}
