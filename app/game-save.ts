@@ -4,6 +4,7 @@ import { itemById } from "./items.ts";
 import { monsterForBattle } from "./monsters.ts";
 import { normalizeQuestKey } from "./i18n.ts";
 import { descentTargetFloor } from "./descent.ts";
+import { normalizeMasteryArt } from "./skills.ts";
 import type { Run, Meta, OwnedGear, BattleEnemy, DungeonEnemy, Status, SupplyId, GameNotice } from "./game-types.ts";
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const integer=(v:unknown,min=0,max=Number.MAX_SAFE_INTEGER):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -102,6 +103,7 @@ export function normalizeRun(value:unknown):Run|null {
   return {...value,notice:normalizeNotice(value.notice),runId,chestsOpened:Math.max(chestsOpened,value.opened.length),inventory,recovery,equipment,battle:b,pendingEnemyTurn,landmark,
     bombs,combo,supplies,relics:value.relics??[],testMode:value.testMode===true,testPower:value.testPower??value.testMode??false,
     route:value.route==="descent"?"descent":"normal",quest:normalizeQuestKey(value.quest),
+    masteryArt:value.route==="descent"||value.intro===true?undefined:normalizeMasteryArt(value.masteryArt,value.job),
     intro:value.intro===true&&Number(value.floor)<=3,
     shopPotionAvailable:value.shopPotionAvailable!==false,statuses:statuses as Status[],guard:value.guard??0,message:value.message??"",
     // A legacy recovery screen without a grave must remain escapable.

@@ -1,5 +1,6 @@
 import { generateFloor, stats, JOBS, descentLoanedEquipment, gear } from "./game-rules.ts";
 import { descentStartingLevel, descentTargetFloor } from "./descent.ts";
+import { ART_MASTERY, normalizeMasteryArt } from "./skills.ts";
 import type { Run, JobKey, Meta } from "./game-types.ts";
 import type { QuestKey } from "./i18n.ts";
 
@@ -15,6 +16,12 @@ export function withStartingKit(run:Run,kit:StartingKit,mastery:number):Run{
   const item=gear.find(candidate=>candidate.id===STARTING_KITS.find(option=>option.id===kit)?.itemId);
   if(!item||item.tier!==1||Object.values(run.equipment).some(Boolean))return run;
   return {...run,nextUid:run.nextUid+1,equipment:{...run.equipment,[item.kind]:{...item,uid:run.nextUid,loaned:true}}};
+}
+export function withMasteryArt(run:Run,choice:unknown,mastery:number):Run{
+  const selected=normalizeMasteryArt(choice,run.job);
+  if(!selected||run.masteryArt||run.phase!=="explore"||run.route!=="normal"||run.intro||run.kills||run.exp)return run;
+  if(!run.testMode&&(!(mastery>=ART_MASTERY)||run.floor!==1||run.level!==1))return run;
+  return {...run,masteryArt:selected};
 }
 export function createRun(job:JobKey,floor:number,seed:number,name="ナナシ",runId="run-"+seed,intro=false):Run{
   const dungeon=generateFloor(floor,seed,intro),base=JOBS[job];

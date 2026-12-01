@@ -20,8 +20,11 @@ export function questMasteryBonus(run:Run,reason:Result["reason"]){
 }
 export function updateMetaAfterRun(meta:Meta,run:Run,reason:Result["reason"],score:number):Meta {
   const unlocked=[...meta.unlocked];
-  for(const [floor,job] of [[10,"knight"],[20,"sage"],[50,"samurai"],[80,"alchemist"]] as [number,JobKey][])if(run.floor>=floor&&!unlocked.includes(job))unlocked.push(job);
-  // Preserve the existing explicit permission to unlock jobs from a test, only.
+  const defeatedFirstBoss=(meta.bestiary[bossArchiveKey(10)]??0)>0||
+    run.route==="normal"&&(run.floor>10||run.floor===10&&run.bosses>0);
+  if(!run.testMode&&defeatedFirstBoss&&!unlocked.includes("knight"))unlocked.push("knight");
+  for(const [floor,job] of [[20,"sage"],[50,"samurai"],[80,"alchemist"]] as [number,JobKey][])if(run.floor>=floor&&!unlocked.includes(job))unlocked.push(job);
+  // The three arrival-based jobs can be unlocked by a test, not the boss-defeat reward.
   if(run.testMode)return {...meta,unlocked};
   const mastery={...meta.mastery,[run.job]:(meta.mastery[run.job]??0)+Math.max(1,Math.ceil(run.floor/10))+questMasteryBonus(run,reason)},value=mastery[run.job]??0;
   const title=titleFor(value),lost=lostGear(run);

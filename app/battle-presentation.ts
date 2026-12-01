@@ -1,8 +1,10 @@
+import type { MasteryArt } from "./skills.ts";
+
 export type BattleCommand = "attack" | "guard" | "skill1" | "skill2" | "potion" | "bomb" | "flee";
 export type BattlePose = "attack" | "guard" | "magic" | "potion" | "bomb" | "flee";
 export type BattlePresentationFx = "" | "slash" | "magic" | "heal" | "blast";
 
-export function battlePresentation(command: BattleCommand, job: string): {
+export function battlePresentation(command: BattleCommand, job: string, art?:MasteryArt): {
   pose: BattlePose;
   fx: BattlePresentationFx;
 } {
@@ -11,6 +13,7 @@ export function battlePresentation(command: BattleCommand, job: string): {
   if (command === "potion") return { pose: "potion", fx: "heal" };
   if (command === "bomb") return { pose: "bomb", fx: "blast" };
   if (command === "flee") return { pose: "flee", fx: "" };
+  if(art&&command===(art.slot===0?"skill1":"skill2"))return {pose:art.pose,fx:art.fx};
 
   if (job === "mage") return { pose: "magic", fx: "magic" };
   if (job === "sage") return command === "skill1"

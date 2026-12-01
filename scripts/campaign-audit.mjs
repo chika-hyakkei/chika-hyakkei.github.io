@@ -1,9 +1,10 @@
 import { pathToFileURL } from "node:url";
 import { JOB_IDS } from "../shared/jobs.ts";
-import { createRun, STARTING_KITS, STARTING_KIT_MASTERY, withStartingKit } from "../app/run-factory.ts";
+import { createRun, STARTING_KITS, STARTING_KIT_MASTERY, withStartingKit, withMasteryArt } from "../app/run-factory.ts";
+import { ART_MASTERY, MASTERY_ARTS, skillCost } from "../app/skills.ts";
 import { descendTo, planTapStep, stepDungeon } from "../app/exploration.ts";
 import { buyFromMerchant, equipFromBag, inventoryBlocksGear, merchantOffers, sellToMerchant } from "../app/shop-rules.ts";
-import { atIntroExit, firstDescentRewards, relicOffers, SKILL_COSTS, stats, supplyUnavailableReason, SUPPLY_IDS, W } from "../app/game-rules.ts";
+import { atIntroExit, firstDescentRewards, relicOffers, stats, supplyUnavailableReason, SUPPLY_IDS, W } from "../app/game-rules.ts";
 import { forecastEnemyTurn, resolveBattleAction, resolveEnemyTurn, resolveSupply } from "../app/battle-engine.ts";
 import { ENEMY_IMPACT_DELAY_MS, PLAYER_IMPACT_DELAY_MS } from "../app/battle-presentation.ts";
 
@@ -77,7 +78,7 @@ function nextStep(run,visit,shopped,chestsOnFloor,style){
 function actionFor(run,readWarnings,lastAction){
  const enemy=run.battle,{maxHp,maxMp,atk}=stats(run);
  const ratio=run.hp/maxHp,weak=run.hp<Math.max(8,maxHp*.38);
- const skill1=run.mp>=SKILL_COSTS[run.job][0],skill2=run.mp>=SKILL_COSTS[run.job][1];
+ const skill1=run.mp>=skillCost(run,0),skill2=run.mp>=skillCost(run,1);
  const healingSkill=skill1&&(run.job==="priest"||run.job==="sage")?"skill1":skill2&&run.job==="alchemist"?"skill2":null;
  if(!readWarnings){
   if(healingSkill&&ratio<.56)return healingSkill;
@@ -151,9 +152,12 @@ export function survivesSupplyTurn(run,id){
 }
 const supplyMetrics=()=>Object.fromEntries(SUPPLY_IDS.map(id=>[id,{found:0,used:0,heldOnDeath:0,usableOnDeath:0,couldSurviveWithoutPotion:0}]));
 
-export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic",introRoute="treasure"}={}){
+export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic",introRoute="treasure",art="standard"}={}){
  const build=builds[buildName];
  let run=withStartingKit(createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro),starterKit,STARTING_KIT_MASTERY);
+ if(art==="mastery")run=withMasteryArt(run,MASTERY_ARTS[job].id,ART_MASTERY);
+ const alternateCommand=run.masteryArt?(MASTERY_ARTS[job].slot===0?"skill1":"skill2"):null;
+ let masteryArtUses=0;
  let steps=0,turns=0,encounters=0,shopVisits=0,cause=null,lastAction=null,shopped=false,visits=new Map();
  let floorChestStart=0,resourceLessTurns=0,waitMs=0,turnsInBattle=0;
  let finalFight=false,finalPhaseTwo=false;
@@ -213,6 +217,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    };
    if(!run.potions&&run.hp/stats(run).maxHp<.4)resourceLessTurns++;
    lastAction=action;
+   if(action===alternateCommand)masteryArtUses++;
    const outcome=action.startsWith("c")?resolveSupply(run,action):resolveBattleAction(run,action);
    run=outcome.run;
    if(action.startsWith("c"))supplyFlow[action].used+=(before.supplies[action]??0)-(run.supplies[action]??0);
@@ -244,7 +249,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
   if(previousPhase==="battle"&&run.phase!=="battle")turnsInBattle=0;
  }
  const cleared=run.phase==="ending"&&defeatedBosses.includes(100);
- return {seed,job,build:buildName,readWarnings,intro,introRoute,floor:run.floor,cleared,cause:cleared?null:cause??"step_limit",
+ return {seed,job,build:buildName,readWarnings,intro,introRoute,masteryArt:run.masteryArt,masteryArtUses,floor:run.floor,cleared,cause:cleared?null:cause??"step_limit",
   reached,defeatedBosses,steps,turns,encounters,shopVisits,opened:run.chestsOpened,resourceLessTurns,
   potions:run.potions,potionFlow,supplyFlow,level:run.level,hp:run.hp,finalFight,finalPhaseTwo,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
 }
@@ -254,17 +259,20 @@ export function runCampaignAudit(seeds=1000,options={}){
  const seedOffset=options.seedOffset??0;
  const starterKit=options.starterKit??"classic";
  const introRoute=options.introRoute??"treasure";
+ const art=options.art??"standard";
  if(!STARTING_KITS.some(option=>option.id===starterKit)||options.intro&&starterKit!=="classic")throw new RangeError("Choose classic, blade, or coat; starter loans are disabled for --intro.");
  if(!["treasure","stairs"].includes(introRoute)||!options.intro&&introRoute==="stairs")throw new RangeError("Choose --intro-route=treasure or --intro-route=stairs (only with --intro).");
+ if(!["standard","mastery"].includes(art)||options.intro&&art==="mastery")throw new RangeError("Choose --art=standard or --art=mastery (mastery is disabled during --intro).");
  if(!Number.isSafeInteger(seeds)||seeds<1||!Number.isSafeInteger(seedOffset)||seedOffset<0||seedOffset+seeds>0xffffffff)
   throw new RangeError("Use a positive --seeds value and a non-negative --seed-offset within the 32-bit seed range.");
  const cohorts=[];
  for(const readWarnings of tactics)for(const job of jobs)for(const build of loadouts){
   const row={job,build,readWarnings,trials:seeds,clears:0,reached:{},deaths:{},failuresByFloor:{},deathsWithoutPotion:0,resourceLessTurns:0,
-   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0,finalFights:0,finalPhasesTwo:0,potionFlow:{},supplyFlow:supplyMetrics()};
+   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0,finalFights:0,finalPhasesTwo:0,masteryArtUses:0,potionFlow:{},supplyFlow:supplyMetrics()};
   for(let i=1;i<=seeds;i++){
    const result=simulateCampaign(Math.imul(i+seedOffset,0x9e3779b1)>>>0,job,build,readWarnings,options);
    row.clears+=Number(result.cleared);
+   row.masteryArtUses+=result.masteryArtUses;
    row.finalFights+=Number(result.finalFight);
    row.finalPhasesTwo+=Number(result.finalPhaseTwo);
    for(const [key,count] of Object.entries(result.potionFlow))row.potionFlow[key]=(row.potionFlow[key]??0)+count;
@@ -288,7 +296,7 @@ export function runCampaignAudit(seeds=1000,options={}){
   }
   cohorts.push(row);
  }
- return {kind:"production-campaign-audit",seeds,seedOffset,trials:seeds*cohorts.length,intro:Boolean(options.intro),introRoute,starterKit,
+ return {kind:"production-campaign-audit",seeds,seedOffset,trials:seeds*cohorts.length,intro:Boolean(options.intro),introRoute,starterKit,art,
   route:"Production map movement, combat, drops, shops and floor transitions; deterministic bot decisions. Timing assumes 0.29 s/move and 0.8 s/decision plus animation.",
   cohorts};
 }
@@ -296,7 +304,7 @@ export function runCampaignAudit(seeds=1000,options={}){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const option=(name)=>process.argv.find(arg=>arg.startsWith(`--${name}=`))?.split("=")[1];
  const seeds=Number(option("seeds")??100);
- const report=runCampaignAudit(seeds,{seedOffset:Number(option("seed-offset")??0),intro:process.argv.includes("--intro"),introRoute:option("intro-route"),starterKit:option("starter"),jobs:option("job")?[option("job")]:undefined});
+ const report=runCampaignAudit(seeds,{seedOffset:Number(option("seed-offset")??0),intro:process.argv.includes("--intro"),introRoute:option("intro-route"),starterKit:option("starter"),art:option("art"),jobs:option("job")?[option("job")]:undefined});
  const summaries=[false,true].map(readWarnings=>{
   const cohorts=report.cohorts.filter(row=>row.readWarnings===readWarnings);
   const total=cohorts.reduce((sum,row)=>sum+row.trials,0);
@@ -308,7 +316,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    reached:Object.fromEntries(checkpoints.map(floor=>[floor,cohorts.reduce((sum,row)=>sum+(row.reached[floor]?.count??0),0)])),
    byJob:Object.fromEntries([...new Set(cohorts.map(row=>row.job))].map(job=>{
     const group=cohorts.filter(row=>row.job===job);
-    return [job,{reach100:group.reduce((sum,row)=>sum+(row.reached[100]?.count??0),0),clears:group.reduce((sum,row)=>sum+row.clears,0)}];
+    return [job,{reach100:group.reduce((sum,row)=>sum+(row.reached[100]?.count??0),0),clears:group.reduce((sum,row)=>sum+row.clears,0),masteryArtUses:group.reduce((sum,row)=>sum+row.masteryArtUses,0)}];
    })),
    potionFlow:cohorts.reduce((totals,row)=>{
     for(const [key,count] of Object.entries(row.potionFlow))totals[key]=(totals[key]??0)+count;

@@ -58,6 +58,9 @@
 .hero-wardrobe{margin:14px 0 0;padding:8px;border:1px solid #645c50;min-width:0}
 .hero-wardrobe legend{font-size:.75rem;color:#e4c684}
 .starting-kit>small{display:block;color:#cbc2a8;font-size:.72rem}
+.mastery-art .wardrobe-colors{margin-top:8px}
+.test-gate .test-art-option{display:flex;align-items:center;flex-direction:row;gap:7px}
+.unlocked-note{color:#d9eec3}
 .wardrobe-colors{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .wardrobe-colors button{display:flex;align-items:center;min-height:44px;padding:5px;gap:7px;text-align:left;font-size:.75rem}
 .wardrobe-colors button[aria-pressed="true"]{border-color:#e4c684;background:#38301d}

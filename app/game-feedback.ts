@@ -1,6 +1,6 @@
 import { itemById } from "./items.ts";
 import { localizedItem } from "./content-localization.ts";
-import { translate } from "./i18n.ts";
+import { skillName } from "./skills.ts";
 import type { Run, GameNotice } from "./game-types.ts";
 const itemName=(id?:string)=>{const item=id?itemById(id.split("-f")[0]):undefined;return item?localizedItem("en",item).name:"equipment";};
 const intentNames={attack:"Attack",heavy:"Heavy Attack",guard:"Guard",charge:"Charge",status:"Ailment"};
@@ -10,7 +10,7 @@ export function englishGameNotice(run:Run):string|null {
   if(notice.type==="message")return notice.en;
   if(notice.type==="chest")return notice.converted?"Inventory limit reached. "+itemName(notice.itemId)+" was converted to "+notice.amount+" G.":notice.category==="gold"?"Found "+notice.amount+" G in the chest.":"Found "+itemName(notice.itemId)+" in the chest.";
   const names:Record<string,string>={attack:"Attack",guard:"Guard",potion:"Potion",bomb:"Blast Stone",flee:"Escape",enemy:"Enemy turn"};
-  const command=notice.command==="skill1"||notice.command==="skill2"?translate("en",("job."+run.job+"."+notice.command) as Parameters<typeof translate>[1]):notice.command.startsWith("c")?itemName(notice.command):names[notice.command]??notice.command;
+  const command=notice.command==="skill1"||notice.command==="skill2"?skillName("en",run,notice.command==="skill1"?0:1):notice.command.startsWith("c")?itemName(notice.command):names[notice.command]??notice.command;
   return [command+".",notice.enemyDamage?"Dealt "+notice.enemyDamage+" damage.":"",notice.playerDamage?"Took "+notice.playerDamage+" damage.":"",
     notice.impact?impactText[notice.impact]:"",
     notice.healing?"Recovered "+notice.healing+" HP.":"",notice.enemyHealing?"Enemy recovered "+notice.enemyHealing+" HP.":"",

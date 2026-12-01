@@ -3,6 +3,15 @@ export type UpdateNote = UpdateCopy & { date: string; en?: UpdateCopy };
 
 /** タイトル画面は最新1件だけ表示し、全件は更新履歴画面で読む。 */
 export const UPDATE_NOTES: UpdateNote[] = [
+  {date:"2026.12.02",title:"0.2 Beta 9｜熟練技",summary:"熟練度12で標準技の入れ替えを解放。騎士は10階の階層主を倒すと解放。",details:[
+    "全8職業が、標準技1つと交換できる熟練技を出発前に選べる",
+    "基本能力と技の数は変わらない。効果と消費MPを見比べて選ぶ",
+    "以前の騎士解放とセーブはそのまま。これからは地下10階の階層主撃破で解放",
+  ],en:{title:"0.2 Beta 9 · Mastery Techniques",summary:"Mastery 12 unlocks a skill swap. Defeat the Floor 10 boss to unlock Knight.",details:[
+    "All eight classes can replace one standard skill with an alternate before setting out.",
+    "Compare effects and MP costs; base stats and skill slots stay unchanged.",
+    "Previous Knight unlocks and saves are kept. New unlocks require defeating the Floor 10 boss.",
+  ]}},
   {date:"2026.12.02",title:"0.2 Beta 8｜宝箱か、階段か",summary:"最初の3階に分かれ道。遠くへのタップ移動は魔物の手前で止まる。",details:[
     "番人の宝箱を取りに行くか、戦わず階段への道を進むかを選べる",
     "地図の危険な床には「!」を表示。近くの床や十字キーで一歩ずつ進める",

@@ -34,7 +34,7 @@ export const INTENTS: Record<EnemyIntent, { label: string; detail: string; multi
   status: { label: "呪いの気配", detail: "状態異常を与えようとしている。防御で短くできる", multiplier: 0 },
 };
 export const statusName: Record<StatusKind,string>={poison:"毒",bleed:"出血",curse:"呪い",blind:"暗闇",paralysis:"麻痺"};
-export const SKILL_COSTS: Record<JobKey,[number,number]>={warrior:[3,2],thief:[3,3],priest:[4,3],mage:[4,5],knight:[3,3],sage:[5,6],samurai:[4,3],alchemist:[5,6]};
+export { SKILL_COSTS } from "./skills.ts";
 export const statusFor=(b:BattleEnemy,floor:number):StatusKind=>((b.boss?BOSS_TACTICS[floor]?.statusKind:undefined)??monsterRecordFor(b.catalogId).statusKind??(["poison","bleed","curse","blind","paralysis"] as const)[(b.kind+b.turn+floor)%5]);
 export const statusDamage=(statuses:Status[])=>statuses.reduce((total,s)=>total+(s.kind==="poison"?3:s.kind==="bleed"?4:0),0);
 export const statusText=(statuses:Status[])=>statuses.length?` 現在：${statuses.map(s=>`${statusName[s.kind]} ${s.turns}T`).join("・")}。`:"";
