@@ -1,4 +1,5 @@
-import { isJobKey } from "../shared/jobs.ts";
+import { isJobKey, JOB_IDS } from "../shared/jobs.ts";
+import { FINAL_TITLE, heroColorFor } from "./wardrobe.ts";
 import { itemById } from "./items.ts";
 import { monsterForBattle } from "./monsters.ts";
 import { normalizeQuestKey } from "./i18n.ts";
@@ -34,6 +35,7 @@ function battle(value:unknown,floor:number):BattleEnemy|null {
   for(const key of ["hp","maxHp","atk","def","gold","exp"])if(!integer(value[key],key==="maxHp"?1:0))return null;
   if(Number(value.hp)>Number(value.maxHp)||value.intent!==undefined&&!intents.includes(String(value.intent))||value.turn!==undefined&&!integer(value.turn))return null;
   if(value.catalogId!==undefined&&typeof value.catalogId!=="string")return null;
+  if(value.phaseStartTurn!==undefined&&(!value.boss||floor!==100||!integer(value.phaseStartTurn)||Number(value.phaseStartTurn)>Number(value.turn??0)))return null;
   return {...value,catalogId:value.catalogId??monsterForBattle(value.kind,floor).id,intent:value.intent??"attack",turn:value.turn??0,traitUsed:value.traitUsed??false} as BattleEnemy;
 }
 export function normalizeMeta(value:unknown):Meta|null {
@@ -51,9 +53,14 @@ export function normalizeMeta(value:unknown):Meta|null {
   }
   const legacySafe=descentTargetFloor(Math.floor((Math.max(0,bestFloor)-1)/10)*10+1);
   const safe=optional(value.deepestSafeFloor,legacySafe,1,100);if(safe===null)return null;
+  const heroColors:Meta["heroColors"]={};
+  if(object(value.heroColors))for(const job of JOB_IDS){
+    const tone=heroColorFor(value.heroColors[job],mastery[job]??0,value.cleared===true);
+    if(tone.id!=="classic")heroColors[job]=tone.id;
+  }
   return {...defaultMeta,...value,version:2,bestFloor,bestScore,totalKills,cleared:value.cleared===true,
     unlocked:value.unlocked as Meta["unlocked"]??defaultMeta.unlocked,jobBest,mastery,
-    titles:value.titles as string[]??[],grave,bestiary,itemDiscovery,deepestSafeFloor:descentTargetFloor(safe)};
+    titles:[...new Set([...(value.titles as string[]??[]),...(value.cleared===true?[FINAL_TITLE.ja]:[])])],grave,bestiary,itemDiscovery,deepestSafeFloor:descentTargetFloor(safe),heroColors};
 }
 function normalizeNotice(value:unknown):GameNotice|undefined {
   if(!object(value))return undefined;
@@ -70,6 +77,8 @@ export function normalizeRun(value:unknown):Run|null {
   if(!Array.isArray(value.map)||value.map.length!==11||!value.map.every(row=>Array.isArray(row)&&row.length===13&&row.every(tile=>["#",".",">","$","S"].includes(tile))))return null;
   if(!Array.isArray(value.seen)||value.seen.length!==11||!value.seen.every(row=>Array.isArray(row)&&row.length===13&&row.every(cell=>typeof cell==="boolean")))return null;
   if(!point(value.player)||!object(value.player)||value.map[Number(value.player.y)][Number(value.player.x)]==="#")return null;
+  const landmark=point(value.landmark)&&object(value.landmark)&&value.map[Number(value.landmark.y)][Number(value.landmark.x)]==="."
+    ?{x:Number(value.landmark.x),y:Number(value.landmark.y)}:undefined;
   if(!Array.isArray(value.enemies)||!value.enemies.every(enemy)||!Array.isArray(value.opened)||!value.opened.every(id=>integer(id,0,142))||!object(value.equipment))return null;
   const inventory=gearArray(value.inventory??[]),recovery=gearArray(value.recovery??[]);if(!inventory||!recovery)return null;
   const equipment:Run["equipment"]={weapon:null,armor:null,accessory:null};
@@ -88,7 +97,7 @@ export function normalizeRun(value:unknown):Run|null {
   const bombs=optional(value.bombs,0),combo=optional(value.combo,0),chestsOpened=optional(value.chestsOpened,value.opened.length);
   if(bombs===null||combo===null||chestsOpened===null)return null;
   const runId=typeof value.runId==="string"&&value.runId?value.runId:"legacy-"+value.seed+"-"+value.nextUid;
-  return {...value,notice:normalizeNotice(value.notice),runId,chestsOpened:Math.max(chestsOpened,value.opened.length),inventory,recovery,equipment,battle:b,pendingEnemyTurn,
+  return {...value,notice:normalizeNotice(value.notice),runId,chestsOpened:Math.max(chestsOpened,value.opened.length),inventory,recovery,equipment,battle:b,pendingEnemyTurn,landmark,
     bombs,combo,supplies,relics:value.relics??[],testMode:value.testMode===true,testPower:value.testPower??value.testMode??false,
     route:value.route==="descent"?"descent":"normal",quest:normalizeQuestKey(value.quest),
     intro:value.intro===true&&Number(value.floor)<=3,

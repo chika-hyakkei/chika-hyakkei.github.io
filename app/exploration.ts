@@ -1,4 +1,5 @@
 import { depthThemeForFloor } from "./depth-themes.ts";
+import { regionalLayoutForFloor } from "./regional-layout.ts";
 import { atIntroExit, enemyFor, generateFloor, H, INTENTS, openChest, reveal, stats, W } from "./game-rules.ts";
 import type { BattleEnemy, DungeonEnemy, Grave, Point, Run } from "./game-types.ts";
 
@@ -44,6 +45,10 @@ export function stepDungeon(run: Run, dx: number, dy: number, grave?: Grave|null
     if(next.enemies.some(enemy=>enemy.boss))return {...next,message:"階層主の気配が階段を封じている。"};
     if(next.floor%10===0)return {...next,phase:"bossChoice",message:"帰還の碑が淡く光っている。"};
     return descendTo(next,next.floor+1,grave);
+  }
+  if(next.landmark?.x===target.x&&next.landmark.y===target.y){
+    const landmark=regionalLayoutForFloor(next.floor);
+    next={...next,message:`「${landmark.name}」を通り抜けた。`,notice:{type:"message",en:`You passed through ${landmark.en}.`}};
   }
   const occupied=new Set(next.enemies.map(key)), moved:DungeonEnemy[]=[];
   for(const enemy of next.enemies){

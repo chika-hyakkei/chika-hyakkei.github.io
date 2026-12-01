@@ -137,6 +137,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
  let run=createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro);
  let steps=0,turns=0,encounters=0,shopVisits=0,cause=null,lastAction=null,shopped=false,visits=new Map();
  let floorChestStart=0,resourceLessTurns=0,waitMs=0,turnsInBattle=0;
+ let finalFight=false,finalPhaseTwo=false;
  const reached={1:{level:1,hp:run.hp,potions:1}}, defeatedBosses=[];
  for(let event=0;event<20000;event++){
   const previousFloor=run.floor,previousPhase=run.phase;
@@ -157,6 +158,10 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    if(!shopped)shopVisits++;
    shopped=true;
   }else if(run.phase==="battle"){
+   if(run.floor===100&&run.battle.boss){
+    finalFight=true;
+    finalPhaseTwo ||= run.battle.hp*2<=run.battle.maxHp;
+   }
    if(++turnsInBattle>100){cause="stalemate";break;}
    const action=actionFor(run,readWarnings,lastAction);
    if(!run.potions&&run.hp/stats(run).maxHp<.4)resourceLessTurns++;
@@ -192,7 +197,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
  const cleared=run.phase==="ending"&&defeatedBosses.includes(100);
  return {seed,job,build:buildName,readWarnings,intro,floor:run.floor,cleared,cause:cleared?null:cause??"step_limit",
   reached,defeatedBosses,steps,turns,encounters,shopVisits,opened:run.chestsOpened,resourceLessTurns,
-  potions:run.potions,level:run.level,hp:run.hp,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
+  potions:run.potions,level:run.level,hp:run.hp,finalFight,finalPhaseTwo,estimatedMinutes:(steps*.29+turns*.8+waitMs/1000)/60};
 }
 
 export function runCampaignAudit(seeds=1000,options={}){
@@ -203,10 +208,12 @@ export function runCampaignAudit(seeds=1000,options={}){
  const cohorts=[];
  for(const readWarnings of tactics)for(const job of jobs)for(const build of loadouts){
   const row={job,build,readWarnings,trials:seeds,clears:0,reached:{},deaths:{},failuresByFloor:{},deathsWithoutPotion:0,resourceLessTurns:0,
-   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0};
+   totalMinutes:0,clearMinutes:0,shopVisits:0,opened:0,finalFights:0,finalPhasesTwo:0};
   for(let i=1;i<=seeds;i++){
    const result=simulateCampaign(Math.imul(i+seedOffset,0x9e3779b1)>>>0,job,build,readWarnings,options);
    row.clears+=Number(result.cleared);
+   row.finalFights+=Number(result.finalFight);
+   row.finalPhasesTwo+=Number(result.finalPhaseTwo);
    if(result.cause){
     row.deaths[result.cause]=(row.deaths[result.cause]??0)+1;
     row.failuresByFloor[result.floor]=(row.failuresByFloor[result.floor]??0)+1;
@@ -238,7 +245,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const summaries=[false,true].map(readWarnings=>{
   const cohorts=report.cohorts.filter(row=>row.readWarnings===readWarnings);
   const total=cohorts.reduce((sum,row)=>sum+row.trials,0);
-  return {readWarnings,total,clears:cohorts.reduce((sum,row)=>sum+row.clears,0),
+  const clears=cohorts.reduce((sum,row)=>sum+row.clears,0);
+  return {readWarnings,total,clears,
+   finalFights:cohorts.reduce((sum,row)=>sum+row.finalFights,0),
+   finalPhasesTwo:cohorts.reduce((sum,row)=>sum+row.finalPhasesTwo,0),
+   averageClearMinutes:clears?Number((cohorts.reduce((sum,row)=>sum+row.clearMinutes,0)/clears).toFixed(1)):null,
    reached:Object.fromEntries(checkpoints.map(floor=>[floor,cohorts.reduce((sum,row)=>sum+(row.reached[floor]?.count??0),0)])),
    byJob:Object.fromEntries([...new Set(cohorts.map(row=>row.job))].map(job=>{
     const group=cohorts.filter(row=>row.job===job);

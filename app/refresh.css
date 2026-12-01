@@ -28,6 +28,26 @@
 .battle .forecast-values>span{border:1px solid #b18c6745;background:#0906066a;padding:3px 5px}
 .battle .forecast-values>span:has(strong){white-space:nowrap}
 .battle .forecast-values strong{color:#f8e9ce}
+.battle .boss-stage{display:inline-block;margin:2px auto 5px;padding:3px 8px;border:1px solid #a8754d;color:#ffdba2;font-size:.75rem}
+.map-row{display:contents}
+.depth-map:focus-visible{outline:2px solid #e1bf7a;outline-offset:3px}
+.depth-map .landmark-tile{outline:1px dashed #d8b57d90;outline-offset:-3px}
+.landmark-glyph{color:#edce96;font-weight:bold;text-shadow:0 1px 4px #17120d}
+.shell:not([data-hero-color="classic"]) :is(.map,.battle-player-hud) .pixel-player{
+  filter:hue-rotate(var(--hero-hue)) drop-shadow(2px 3px 0 #000);
+}
+.shell.hp-critical:not([data-hero-color="classic"]) .battle-player-hud .pixel-player{
+  filter:hue-rotate(var(--hero-hue)) grayscale(.25) brightness(.72) drop-shadow(3px 4px 0 #000);
+}
+.hero-wardrobe{margin:14px 0 0;padding:8px;border:1px solid #645c50;min-width:0}
+.hero-wardrobe legend{font-size:.75rem;color:#e4c684}
+.wardrobe-colors{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.wardrobe-colors button{display:flex;align-items:center;min-height:44px;padding:5px;gap:7px;text-align:left;font-size:.75rem}
+.wardrobe-colors button[aria-pressed="true"]{border-color:#e4c684;background:#38301d}
+.wardrobe-colors button:disabled{opacity:.7;box-shadow:none}
+.wardrobe-colors button i{flex:none;width:12px;height:12px;border:1px solid #ded2bb}
+.wardrobe-colors button small{display:block;margin-top:2px;font-size:.65rem;color:#cec6b6}
+.clear-wardrobe{color:#f5d68c}
 .battle .battle-actions button { min-height: 44px; }
 .battle .battle-actions:not(.secondary-actions) {
   grid-template-columns: repeat(3,minmax(0,1fr));

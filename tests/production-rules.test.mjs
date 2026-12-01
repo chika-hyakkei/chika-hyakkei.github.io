@@ -4,7 +4,8 @@ import { createRun } from "../app/run-factory.ts";
 import { atIntroExit, firstDescentRewards, generateFloor, gear, openChest, questProgressFor, relicOffers, enemyFor, stats } from "../app/game-rules.ts";
 import { defaultMeta, normalizeMeta, normalizeRun } from "../app/game-save.ts";
 import { saveRecoverable, loadRecoverable } from "../app/storage.ts";
-import { updateMetaAfterRun, recoverGraveItem } from "../app/progression.ts";
+import { updateMetaAfterRun, recoverGraveItem, questMasteryBonus } from "../app/progression.ts";
+import { FINAL_TITLE, heroColorFor } from "../app/wardrobe.ts";
 import { forecastEnemyTurn, resolveBattleAction, resolveEnemyTurn, victoryRun } from "../app/battle-engine.ts";
 import { MONSTER_CATALOG, encodedMonsterKind } from "../app/monsters.ts";
 import { recordRunStart, recordFloor, recordRunEnd, emptyTelemetry, normalizeTelemetry } from "../app/telemetry.ts";
@@ -93,6 +94,41 @@ test("a potion is not spent at full health unless there is an ailment to cure",(
  assert.deepEqual(cured.statuses,[]);
  assert.ok(cured.pendingEnemyTurn);
 });
+test("the thief's Flurry exploits defensive foes and softens normal but not heavy attacks",()=>{
+ const run=combat("shell","thief",21);
+ const foe={...run.battle,intent:"guard",hp:400,maxHp:400,atk:180,def:0};
+ const guarded={...run,battle:foe};
+ const ordinary=resolveBattleAction(guarded,"attack").run,flurry=resolveBattleAction(guarded,"skill1").run;
+ assert.ok(400-flurry.battle.hp>3*(400-ordinary.battle.hp));
+ assert.equal(flurry.mp,run.mp-3);
+ const normal=resolveBattleAction({...run,battle:{...foe,intent:"attack"}},"skill1").run;
+ assert.equal(normal.guard,.65);
+ const pending=normal.pendingEnemyTurn;
+ assert.ok(resolveEnemyTurn({...normal,pendingEnemyTurn:null},pending.battle,pending.message).run.hp>resolveEnemyTurn({...normal,guard:0},pending.battle,pending.message).run.hp);
+ const heavy=resolveBattleAction({...run,battle:{...foe,intent:"heavy"}},"skill1").run;
+ assert.equal(heavy.guard,0);
+});
+test("the final boss opens its second phase with a recovery window and resumes mid-phase safely",()=>{
+ const run=createRun("warrior",100,7919);
+ const boss={...enemyFor({id:99,x:1,y:1,kind:9,boss:true},100),hp:500,maxHp:1000,atk:10,def:0,intent:"heavy",turn:12};
+ const battle={...run,level:100,hp:450,battle:boss,phase:"battle"};
+ const reply=resolveEnemyTurn(battle,boss,"").run;
+ assert.equal(reply.battle.intent,"charge");
+ assert.equal(reply.battle.phaseStartTurn,13);
+ assert.equal(forecastEnemyTurn(reply).hit[1],0);
+ const saved=normalizeRun(JSON.parse(JSON.stringify(reply)));
+ assert.equal(saved.battle.phaseStartTurn,13);
+ const attack=resolveBattleAction(saved,"attack").run;
+ const pending=attack.pendingEnemyTurn;
+ const second=resolveEnemyTurn({...attack,pendingEnemyTurn:null},pending.battle,pending.message).run;
+ assert.equal(second.battle.intent,"status");
+ assert.equal(second.battle.phaseStartTurn,13);
+ const crossed={...boss,hp:510};
+ const counter=resolveEnemyTurn({...battle,battle:crossed,guard:.4},crossed,"").run;
+ assert.ok(counter.battle.hp<500);
+ assert.equal(counter.battle.intent,"charge");
+ assert.equal(normalizeRun({...reply,battle:{...reply.battle,phaseStartTurn:99}}),null);
+});
 test("chests use independent rolls and make all 80 equipment IDs obtainable",()=>{
  const found=new Set();
  for(const floor of [1,21,41,61,81]){
@@ -109,6 +145,15 @@ test("chests use independent rolls and make all 80 equipment IDs obtainable",()=
   assert.ok(potionDrops>1800&&potionDrops<2700);
  }
  assert.equal(found.size,80);
+});
+test("a treasure chest allocates exactly 24 percentage points to potions at the specified boundaries",()=>{
+ const run=createRun("warrior",12,1);
+ for(const [draw,potion] of [[.2599,false],[.26,true],[.4999,true],[.5,false]]){
+  const seed=Math.imul(Math.ceil(draw*2**32)-1013904223,4276115653)>>>0;
+  const picked=openChest({...run,seed},1,1);
+  assert.equal(picked.potions,run.potions+Number(potion),String(draw));
+  if(potion)assert.equal(openChest({...run,seed,potions:3},1,1).potions,3);
+ }
 });
 test("chest quest progress survives a floor boundary and migrates conservatively",()=>{
  const run={...createRun("warrior",3,12),quest:"chests",opened:[1,2,3]};
@@ -157,6 +202,31 @@ test("empty new deaths replace old graves; recovery respects eight slots",()=>{
  assert.equal(recoverGraveItem(full,1),full);
  const recovered=recoverGraveItem({...full,inventory:full.inventory.slice(1)},1);
  assert.equal(recovered.inventory.length,8);assert.equal(recovered.phase,"explore");
+});
+test("finishing an eligible request grants a cosmetic progression point without touching run stats",()=>{
+ const run={...createRun("thief",5,9),kills:8,quest:"slay"};
+ assert.equal(questMasteryBonus(run,"dead"),1);
+ assert.equal(questMasteryBonus({...run,kills:7},"dead"),0);
+ assert.equal(questMasteryBonus(run,"abandon"),0);
+ assert.equal(questMasteryBonus({...run,testMode:true},"dead"),0);
+ assert.equal(questMasteryBonus({...run,route:"descent"},"return"),0);
+ const before={...defaultMeta,mastery:{thief:3}};
+ assert.equal(updateMetaAfterRun(before,run,"dead",0).mastery.thief,5);
+ assert.deepEqual(stats(createRun("thief",5,9)),stats(run));
+});
+test("wardrobe selections use the selected job's mastery and require a real clear for gold",()=>{
+ const before=normalizeMeta({...defaultMeta,mastery:{thief:5,warrior:15},heroColors:{thief:"moss",warrior:"amethyst",mage:"crown",unknown:"moss"}});
+ assert.deepEqual(before.heroColors,{warrior:"amethyst",thief:"moss"});
+ assert.equal(heroColorFor("amethyst",5,false).id,"classic");
+ const run=createRun("thief",100,3);
+ const notClear=updateMetaAfterRun(before,run,"dead",0);
+ assert.equal(heroColorFor("crown",notClear.mastery.thief,notClear.cleared).id,"classic");
+ const cleared=updateMetaAfterRun(before,run,"clear",0);
+ assert.equal(heroColorFor("crown",0,cleared.cleared).id,"crown");
+ assert.ok(cleared.titles.includes(FINAL_TITLE.ja));
+ const stored=normalizeMeta({...cleared,heroColors:{...cleared.heroColors,mage:"crown"}});
+ assert.equal(stored.heroColors.mage,"crown");
+ assert.ok(normalizeMeta({...defaultMeta,cleared:true}).titles.includes(FINAL_TITLE.ja));
 });
 test("floor counts are unique per run and split standard/descent routes",()=>{
  let value=recordRunStart(emptyTelemetry(),"warrior",{runId:"one",route:"normal",startFloor:1});
