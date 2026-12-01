@@ -25,6 +25,14 @@
 
 .battle .enemy-intent b { font-size: 1rem; }
 .battle .battle-actions button { min-height: 44px; }
+.battle .battle-actions:not(.secondary-actions) {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+.battle .battle-actions:not(.secondary-actions) button:last-child { grid-column: auto; }
+.battle .battle-options { position: relative; z-index: 3; margin: 8px 0; text-align: left; }
+.battle-options summary { padding: 10px; cursor: pointer; background: #1a2226; }
+.battle-options p { margin: 8px 0; color: #ffd795; font-size: .875rem; }
+.battle-options .secondary-actions { margin-top: 8px; }
 
 .quick-start {
   display: flex;
@@ -64,6 +72,12 @@
   border: 1px solid #697478;
 }
 .sound-settings label { display: flex; align-items: center; gap: 8px; }
+.shop-inventory { text-align: left; margin: 12px 0; }
+.shop-inventory summary { cursor: pointer; padding: 12px 6px; }
+.shop-inventory ul { display: grid; gap: 8px; padding: 4px 0; list-style: none; }
+.shop-inventory li { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+.shop-inventory small { display: block; font-size: .8rem; color: #bbc8be; }
+.shop-inventory button { min-height: 44px; flex-shrink: 0; }
 
 @media (max-width: 600px) {
   .battle.modal { max-height: calc(100dvh - 14px); }
