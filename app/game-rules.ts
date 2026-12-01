@@ -45,7 +45,35 @@ export function stats(run:Run){ const j=JOBS[run.job], eq=Object.values(run.equi
 export function enemyFor(e:DungeonEnemy,floor:number):BattleEnemy{const final=e.boss&&floor===100,scale=floor+(e.boss?9:baseIndexForKind(e.kind,floor)*.35),rank=Math.floor(floor/30),boost=(1+rank*.22)*(1+Math.max(0,floor-25)*.007)*(final?1.28:1),record=monsterForBattle(e.kind,floor),catalogId=record.id;const baseName=e.graveEater?"遺品喰らい":final?"百景の奈落王":e.boss?BOSS_MONSTERS[e.kind%BOSS_MONSTERS.length]:record.name,name=`${baseName}${rank&&!final&&!e.graveEater?`＋${rank}`:""}`;const hpScale=e.boss||e.graveEater?1:record.hpScale,atkScale=e.boss||e.graveEater?1:record.atkScale,hp=Math.floor(((e.graveEater?32:e.boss?55:13)+scale*(e.boss?8.5:3.7))*boost*hpScale),bossPattern=BOSS_TACTICS[floor]?.pattern;return{...e,name,catalogId,hp,maxHp:hp,atk:Math.floor(((e.graveEater?6:e.boss?7:4)+scale*(e.boss?2.15:1.45))*boost*atkScale),def:Math.floor(scale/(e.boss?2.5:3.2)*boost),gold:Math.floor(((e.boss?50:7)+scale*3.5)*boost),exp:Math.floor(((e.boss?32:8)+scale*3.4)*boost),intent:((e.boss&&bossPattern?.[0])||record.pattern[0]||intentFor(floor*7919+e.id,e.boss,0,floor)),turn:0,traitUsed:false};}
 export function nextIntentFor(b:BattleEnemy,floor:number,turn:number):EnemyIntent{const record=monsterRecordFor(b.catalogId),boss=BOSS_TACTICS[floor],hpRate=b.hp/Math.max(1,b.maxHp);let pattern=(b.boss&&boss?.pattern)||record.pattern;if(b.boss&&boss&&hpRate<=.5)pattern=boss.phasePattern;else if(!b.boss&&record.trait==="frenzy"&&hpRate<=.25)pattern=["heavy","attack","heavy"];return(pattern[turn%pattern.length]??intentFor(floor*7919+b.id,b.boss,turn,floor)) as EnemyIntent;}
 export function intentFor(seed:number,boss:boolean,turn:number,floor=1):EnemyIntent{const r=nextRandom((seed+turn*2654435761)>>>0)[0];if(floor>=11&&r>.9)return"status";if(boss&&r>.72)return"heavy";if(r<.5)return"attack";if(r<.7)return"heavy";if(r<.86)return"guard";return"charge";}
-export function generateFloor(floor: number, inputSeed: number) {
+// The first descent uses compact, connected rooms inside the standard map grid.
+// Symbols: @ entry, e monster, $ treasure, S shop, > exit.
+const introRooms=[
+  ["#########","#...$...#","#@.e...>#","#.......#","#########"],
+  ["###########","###.$.#####","###.e.#####","#@...#...>#","###.....###","###########"],
+  ["###########","#.........#","#@..#e..>.#","#...#..$..#","#.S.......#","###########"],
+];
+
+function generateIntroFloor(floor:number,seed:number) {
+  const room=introRooms[floor-1];
+  const map:Tile[][]=Array.from({length:H},()=>Array<Tile>(W).fill("#"));
+  const enemies:DungeonEnemy[]=[];
+  let player:Point={x:1,y:1};
+  const mirror=(seed>>>16)%2===1;
+  const left=Math.floor((W-room[0].length)/2),top=Math.floor((H-room.length)/2);
+  for(const [row,pattern] of room.entries()){
+    for(let col=0;col<pattern.length;col++){
+      const x=left+(mirror?pattern.length-1-col:col),y=top+row,tile=pattern[col];
+      if(tile==="@")player={x,y};
+      if(tile==="e")enemies.push({id:1,x,y,kind:floor-1,boss:false});
+      map[y][x]=tile==="@"||tile==="e"?".":tile as Tile;
+    }
+  }
+  const seen=map.map(row=>row.map(tile=>tile!=="#"));
+  return {map,seen,player,enemies,opened:[] as number[],seed:nextRandom(seed)[1]};
+}
+
+export function generateFloor(floor: number, inputSeed: number, intro=false) {
+  if(intro&&floor>=1&&floor<=3)return generateIntroFloor(floor,inputSeed);
   let seed = inputSeed >>> 0; const rand = () => { const [r,n] = nextRandom(seed); seed=n; return r; };
   const map: Tile[][] = Array.from({length:H},()=>Array<Tile>(W).fill("#"));
   const visited = new Set<string>(); const stack: Point[] = [{x:1,y:1}]; map[1][1]="."; visited.add("1,1");
@@ -65,6 +93,12 @@ export function generateFloor(floor: number, inputSeed: number) {
   return {map,seen,player,enemies,opened,seed};
 }
 export function reveal(seen:boolean[][],p:Point){for(let y=Math.max(0,p.y-2);y<=Math.min(H-1,p.y+2);y++)for(let x=Math.max(0,p.x-2);x<=Math.min(W-1,p.x+2);x++)if(Math.abs(x-p.x)+Math.abs(y-p.y)<=3)seen[y][x]=true;}
+
+export function firstDescentRewards() {
+  return (["vampire","guardCounter","mpFlow"] as const).map(passive=>gear.find(item=>item.tier===1&&item.passive===passive)).filter((item):item is Gear=>Boolean(item));
+}
+
+export const atIntroExit=(run:Run)=>run.intro===true&&run.floor===3&&run.phase==="explore"&&run.map[run.player.y]?.[run.player.x]===">";
 const rollChest=(g:Run,x:number,y:number)=>{const id=y*W+x;if(g.opened.includes(id))return g;let [r,seed]=nextRandom(g.seed);const opened=[...g.opened,id];g={...g,chestsOpened:(g.chestsOpened??g.opened.length)+1,notice:undefined};let content:number;[content,seed]=nextRandom(seed);if(r<.28){const amount=8+g.floor*3+Math.floor(content*20);return{...g,seed,opened,gold:g.gold+amount,totalGold:g.totalGold+amount,message:`宝箱から ${amount} Gを手に入れた。`};}if(r<.50)return g.potions>=3?{...g,seed,opened,gold:g.gold+10,totalGold:g.totalGold+10,message:"回復薬は3個まで。代わりに10Gを得た。"}:{...g,seed,opened,potions:g.potions+1,message:"宝箱から回復薬を手に入れた。"};if(r<.61)return g.bombs>=2?{...g,seed,opened,gold:g.gold+16,totalGold:g.totalGold+16,message:"爆裂石は2個まで。代わりに16Gを得た。"}:{...g,seed,opened,bombs:g.bombs+1,message:"宝箱から爆裂石を手に入れた。戦闘で大ダメージを与える。"};if(r<.76){const supplyId=SUPPLY_IDS[Math.floor(content*SUPPLY_IDS.length)],name=supplyName(supplyId);if(supplyCount(g.supplies)>=SUPPLY_LIMIT)return{...g,seed,opened,gold:g.gold+14,totalGold:g.totalGold+14,message:`道具袋は${SUPPLY_LIMIT}個まで。「${name}」を14Gに換えた。`};return{...g,seed,opened,supplies:{...g.supplies,[supplyId]:(g.supplies[supplyId]??0)+1},message:`宝箱から道具「${name}」を手に入れた。`};}if(g.inventory.length>=8)return{...g,seed,opened,gold:g.gold+12,totalGold:g.totalGold+12,message:"持ち物がいっぱいだ。装備を12Gに換えた。"};const tier=Math.min(5,Math.max(1,Math.ceil(g.floor/20))),choices=gear.filter(i=>Math.abs(i.tier-tier)<=1),item=choices[Math.floor(content*choices.length)]??gear[0];return{...g,seed,opened,nextUid:g.nextUid+1,inventory:[...g.inventory,{...item,uid:g.nextUid}],message:`宝箱から「${item.name}」を手に入れた。`};};
 
 export function openChest(g:Run,x:number,y:number):Run {const next=rollChest(g,x,y);return next===g?g:{...next,notice:chestNotice(g,next)};}

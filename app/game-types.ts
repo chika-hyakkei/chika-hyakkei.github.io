@@ -19,7 +19,7 @@ export type BattleEnemy = DungeonEnemy & { name: string; catalogId: string; hp: 
 export type PendingEnemyTurn = { battle: BattleEnemy; message: string; skip: boolean };
 export type RunRoute = "normal" | "descent";
 export type Run = {
-  runId: string; chestsOpened: number; notice?: GameNotice; name: string; job: JobKey; phase: Phase; floor: number; level: number; exp: number; hp: number; mp: number;
+  runId: string; chestsOpened: number; intro?: boolean; notice?: GameNotice; name: string; job: JobKey; phase: Phase; floor: number; level: number; exp: number; hp: number; mp: number;
   gold: number; totalGold: number; kills: number; bosses: number; seed: number; nextUid: number; map: Tile[][]; seen: boolean[][];
   player: Point; enemies: DungeonEnemy[]; opened: number[]; inventory: OwnedGear[]; equipment: Record<GearKind, OwnedGear | null>;
   potions: number; bombs: number; supplies: Partial<Record<SupplyId,number>>; combo: number; relics: string[]; testMode: boolean; testPower: boolean; route: RunRoute; quest: QuestKey; recovery: OwnedGear[]; shopPotionAvailable: boolean; battle: BattleEnemy | null; pendingEnemyTurn: PendingEnemyTurn | null; guard: number; statuses: Status[]; message: string;

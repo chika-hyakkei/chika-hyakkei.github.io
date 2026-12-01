@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRun } from "../app/run-factory.ts";
-import { gear, openChest, questProgressFor, relicOffers, enemyFor, stats } from "../app/game-rules.ts";
+import { atIntroExit, firstDescentRewards, generateFloor, gear, openChest, questProgressFor, relicOffers, enemyFor, stats } from "../app/game-rules.ts";
 import { defaultMeta, normalizeMeta, normalizeRun } from "../app/game-save.ts";
 import { saveRecoverable, loadRecoverable } from "../app/storage.ts";
 import { updateMetaAfterRun, recoverGraveItem } from "../app/progression.ts";
@@ -15,6 +15,29 @@ const combat=(trait="none",job="warrior",floor=41)=>{
  const b=enemyFor({id:1,x:1,y:1,kind:encodedMonsterKind(index),boss:false},floor);
  return {...run,level:50,hp:1000,mp:100,battle:b,phase:"battle"};
 };
+test("first descent maps connect the entry, treasure, stairs, and third-floor shop",()=>{
+ for(const seed of [0,65536])for(const floor of [1,2,3]){
+  const d=generateFloor(floor,seed,true),queue=[d.player],visited=new Set([d.player.y*13+d.player.x]);
+  for(const {x,y} of queue){
+   for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+    const next={x:x+dx,y:y+dy},i=next.y*13+next.x,tile=d.map[next.y]?.[next.x];
+    if(!tile||tile==="#"||visited.has(i))continue;
+    visited.add(i);
+    queue.push(next);
+   }
+  }
+  for(const tile of floor===3?["$",">","S"]:["$",">"]){
+   assert.ok(queue.some(({x,y})=>d.map[y][x]===tile),tile);
+  }
+  assert.equal(d.enemies.length,1);
+  const stairs=queue.find(({x,y})=>d.map[y][x]===">");
+  const next=normalizeRun({...createRun("warrior",floor,seed),...d,intro:true,player:stairs});
+  assert.ok(next?.intro);
+  assert.equal(atIntroExit(next),floor===3);
+ }
+ assert.deepEqual(generateFloor(4,7,true),generateFloor(4,7));
+ assert.deepEqual(firstDescentRewards().map(item=>item.passive),["vampire","guardCounter","mpFlow"]);
+});
 test("foreshadows the normal enemy's own ailment on a boss floor",()=>{
  const run=combat("venomWeb","warrior",30);
  run.battle.intent="status";

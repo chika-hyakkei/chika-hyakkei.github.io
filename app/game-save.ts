@@ -91,6 +91,7 @@ export function normalizeRun(value:unknown):Run|null {
   return {...value,notice:normalizeNotice(value.notice),runId,chestsOpened:Math.max(chestsOpened,value.opened.length),inventory,recovery,equipment,battle:b,pendingEnemyTurn,
     bombs,combo,supplies,relics:value.relics??[],testMode:value.testMode===true,testPower:value.testPower??value.testMode??false,
     route:value.route==="descent"?"descent":"normal",quest:normalizeQuestKey(value.quest),
+    intro:value.intro===true&&Number(value.floor)<=3,
     shopPotionAvailable:value.shopPotionAvailable!==false,statuses:statuses as Status[],guard:value.guard??0,message:value.message??"",
     // A legacy recovery screen without a grave must remain escapable.
     phase:value.phase==="recoveryChoice"&&!recovery.length?"explore":value.phase} as Run;

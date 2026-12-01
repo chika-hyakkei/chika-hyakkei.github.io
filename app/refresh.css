@@ -52,6 +52,7 @@
 .run-management .abandon { margin-top: 0; }
 .abandon-overlay { z-index: 85; }
 .explore-vitals { display: none; }
+.intro-reward-effect { display: block; margin-top: 6px; font-size: .875rem; }
 
 @media (max-width: 600px) {
   .battle.modal { max-height: calc(100dvh - 14px); }
