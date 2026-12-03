@@ -1,6 +1,7 @@
 import type { Run, Meta, Result, OwnedGear, JobKey, BattleEnemy } from "./game-types.ts";
 import { questProgressFor } from "./game-rules.ts";
 import { FINAL_TITLE } from "./wardrobe.ts";
+import { lostSupplies, recoverLostSupply, type LostSupplyId } from "./grave-supplies.ts";
 export const lostGear=(run:Run)=>[...run.inventory,...Object.values(run.equipment).filter((item):item is OwnedGear=>Boolean(item))].filter(item=>!item.loaned);
 export const titleFor=(mastery:number)=>mastery>=30?"百景を越えた者":mastery>=15?"深層の常連":mastery>=5?"坑道の熟練者":"駆け出し探索者";
 export const bossArchiveKey=(floor:number)=>`boss-${floor}`;
@@ -37,4 +38,27 @@ export function recoverGraveItem(run:Run,uid:number):Run {
   const item=run.recovery.find(item=>item.uid===uid);
   if(!item||run.phase!=="recoveryChoice"||run.inventory.length>=8)return run;
   return {...run,phase:"explore",recovery:[],nextUid:run.nextUid+1,inventory:[...run.inventory,{...item,uid:run.nextUid}],message:"遺品「"+item.name+"」を回収した。",notice:undefined};
+}
+
+/** Build a grave without changing the player's run or existing meta. */
+export function graveFromRun(run:Run):Meta["grave"] {
+  const items=lostGear(run),supplies=lostSupplies(run);
+  return items.length||supplies.length?{floor:run.floor,items,supplies}:null;
+}
+
+/** Prepare both halves of recovery together; callers must persist them atomically. */
+export function prepareGraveRecovery(run:Run,meta:Meta,choice:{gearUid:number}|{supplyId:LostSupplyId}|{abandon:true}):{run:Run;meta:Meta}|null {
+  if(run.phase!=="recoveryChoice"||!meta.grave||meta.grave.floor!==run.floor)return null;
+  let next:Run=run;
+  if("gearUid" in choice){
+    if(!meta.grave.items.some(item=>item.uid===choice.gearUid))return null;
+    next=recoverGraveItem(run,choice.gearUid);
+  } else if("supplyId" in choice){
+    if(!meta.grave.supplies?.some(item=>item.id===choice.supplyId))return null;
+    const recovered=recoverLostSupply(run,choice.supplyId);
+    if(recovered===run)return null;
+    next={...recovered,phase:"explore",recovery:[],message:"遺品を1つ回収した。",notice:undefined};
+  } else next={...run,phase:"explore",recovery:[],message:"遺品を残して先へ進んだ。",notice:undefined};
+  if(next===run)return null;
+  return {run:next,meta:{...meta,grave:null}};
 }
