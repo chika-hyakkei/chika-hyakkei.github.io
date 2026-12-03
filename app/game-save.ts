@@ -5,6 +5,7 @@ import { monsterForBattle } from "./monsters.ts";
 import { normalizeQuestKey } from "./i18n.ts";
 import { descentTargetFloor } from "./descent.ts";
 import { normalizeMasteryArt } from "./skills.ts";
+import { normalizeLostSupplies } from "./grave-supplies.ts";
 import type { Run, Meta, OwnedGear, BattleEnemy, DungeonEnemy, Status, SupplyId, GameNotice } from "./game-types.ts";
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const integer=(v:unknown,min=0,max=Number.MAX_SAFE_INTEGER):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -50,7 +51,8 @@ export function normalizeMeta(value:unknown):Meta|null {
   if(value.grave!==null&&value.grave!==undefined){
     if(!object(value.grave)||!integer(value.grave.floor,1,100))return null;
     const items=gearArray(value.grave.items);if(!items)return null;
-    grave=items.length?{floor:value.grave.floor,items}:null;
+    const supplies=normalizeLostSupplies(value.grave.supplies);
+    grave=items.length||supplies.length?{floor:value.grave.floor,items,supplies}:null;
   }
   const legacySafe=descentTargetFloor(Math.floor((Math.max(0,bestFloor)-1)/10)*10+1);
   const safe=optional(value.deepestSafeFloor,legacySafe,1,100);if(safe===null)return null;

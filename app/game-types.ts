@@ -3,6 +3,7 @@ import type { QuestKey } from "./i18n";
 import type { JobKey } from "../shared/jobs";
 import type { HeroColor } from "./wardrobe";
 import type { MasteryArtId } from "./skills";
+import type { LostSupply } from "./grave-supplies";
 export type { JobKey } from "../shared/jobs";
 export type CombatImpact = "weak" | "resisted" | "reflected" | "absorbed" | "missed";
 export type GameNotice = { type: "chest"; category: string; itemId?: string; amount?: number; converted?: boolean } | { type: "combat"; command: string; impact?: CombatImpact; interrupted?: boolean; enemyIntent?: EnemyIntent; playerDamage: number; enemyDamage: number; healing: number; enemyHealing: number; mpChange: number; status: StatusKind[]; victory: boolean; dead: boolean } | { type: "message"; en: string };
@@ -27,7 +28,7 @@ export type Run = {
   player: Point; landmark?: Point; enemies: DungeonEnemy[]; opened: number[]; inventory: OwnedGear[]; equipment: Record<GearKind, OwnedGear | null>;
   potions: number; bombs: number; supplies: Partial<Record<SupplyId,number>>; combo: number; relics: string[]; testMode: boolean; testPower: boolean; route: RunRoute; quest: QuestKey; recovery: OwnedGear[]; shopPotionAvailable: boolean; battle: BattleEnemy | null; pendingEnemyTurn: PendingEnemyTurn | null; guard: number; statuses: Status[]; message: string;
 };
-export type Grave = { floor: number; items: OwnedGear[] };
+export type Grave = { floor: number; items: OwnedGear[]; supplies?: LostSupply[] };
 export type Meta = { version: 2; bestFloor: number; bestScore: number; totalKills: number; cleared: boolean; unlocked: JobKey[]; jobBest: Partial<Record<JobKey, number>>; mastery: Partial<Record<JobKey, number>>; titles: string[]; grave: Grave | null; bestiary: Record<string,number>; itemDiscovery: Record<string,number>; deepestSafeFloor: number; heroColors?: Partial<Record<JobKey,HeroColor>> };
 export type DeathCause = "heavy" | "status" | "reflect" | "enemy";
 export type DeathDetail = { cause: DeathCause; enemyCatalogId: string; enemyFloor: number; boss: boolean; graveEater?: boolean; intent: EnemyIntent };
