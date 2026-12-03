@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { commitGravePair, resumeGravePair } from "../app/grave-transaction.ts";
 import { loadRecoverable } from "../app/storage.ts";
+import { createRun } from "../app/run-factory.ts";
+import { defaultMeta, normalizeMeta, normalizeRun } from "../app/game-save.ts";
+import { updateMetaAfterRun } from "../app/progression.ts";
 
 class Store {
  values=new Map(); calls=0; failAt=Infinity;
@@ -58,4 +61,23 @@ test("a corrupt current save falls back to the post-recovery pair, not a claimab
  storage.values.set("run","broken");storage.values.set("meta","broken");
  assert.equal(loadRecoverable(storage,"run","runBackup","badRun",v=>valid(v)?v:null).value.phase,"explore");
  assert.equal(loadRecoverable(storage,"meta","metaBackup","badMeta",v=>valid(v)?v:null).value.grave,false);
+});
+test("interrupted run endings never leave a new grave beside the old active run after replay",()=>{
+ for(const reason of ["dead","return","abandon","clear"])for(let fail=1;fail<=6;fail++){
+  const storage=new Store(),run={...createRun("warrior",5,42),potions:2};
+  const before=JSON.stringify(run),oldMeta=JSON.stringify(defaultMeta);
+  const after=JSON.stringify(updateMetaAfterRun(defaultMeta,run,reason,100));
+  storage.values.set("run",before);storage.values.set("runBackup",before);
+  storage.values.set("meta",oldMeta);storage.values.set("metaBackup",oldMeta);
+  storage.failAt=fail;
+  assert.equal(commitGravePair(storage,"journal","run","meta","runBackup","metaBackup",null,after),false);
+  storage.failAt=Infinity;
+  const replay=resumeGravePair(storage,"journal","run","meta","runBackup","metaBackup",normalizeRun,normalizeMeta);
+  if(fail===1){assert.equal(replay,"none");assert.equal(storage.getItem("run"),before);assert.equal(storage.getItem("meta"),oldMeta);}
+  else{
+   assert.equal(replay,"replayed");assert.equal(storage.getItem("run"),null);assert.equal(storage.getItem("runBackup"),null);
+   assert.equal(storage.getItem("meta"),after);assert.equal(storage.getItem("metaBackup"),after);
+   if(reason==="dead")assert.equal(JSON.parse(after).grave.supplies[0].id,"c1");
+  }
+ }
 });

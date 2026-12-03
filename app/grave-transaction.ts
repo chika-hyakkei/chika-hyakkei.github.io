@@ -1,12 +1,12 @@
 import type { StorageLike } from "./storage.ts";
 
 /** Journaled two-key write. If interrupted, replay completes the exact same pair. */
-export function commitGravePair(storage:StorageLike,journalKey:string,runKey:string,metaKey:string,runBackupKey:string,metaBackupKey:string,run:string,meta:string):boolean {
+export function commitGravePair(storage:StorageLike,journalKey:string,runKey:string,metaKey:string,runBackupKey:string,metaBackupKey:string,run:string|null,meta:string):boolean {
   try {
     storage.setItem(journalKey,JSON.stringify({runKey,metaKey,runBackupKey,metaBackupKey,run,meta}));
-    storage.setItem(runBackupKey,run);
+    if(run===null)storage.removeItem(runBackupKey);else storage.setItem(runBackupKey,run);
     storage.setItem(metaBackupKey,meta);
-    storage.setItem(runKey,run);
+    if(run===null)storage.removeItem(runKey);else storage.setItem(runKey,run);
     storage.setItem(metaKey,meta);
     storage.removeItem(journalKey);
     return true;
@@ -21,11 +21,11 @@ export function resumeGravePair(storage:StorageLike,journalKey:string,runKey:str
     try { journal=JSON.parse(raw); } catch { return "invalid"; }
     if(!journal||typeof journal!=="object")return "invalid";
     const j=journal as Record<string,unknown>;
-    if(j.runKey!==runKey||j.metaKey!==metaKey||(j.runBackupKey!==undefined&&j.runBackupKey!==runBackupKey)||(j.metaBackupKey!==undefined&&j.metaBackupKey!==metaBackupKey)||typeof j.run!=="string"||typeof j.meta!=="string")return "invalid";
-    try { if(!validRun(JSON.parse(j.run))||!validMeta(JSON.parse(j.meta)))return "invalid"; } catch { return "invalid"; }
-    storage.setItem(runBackupKey,j.run);
+    if(j.runKey!==runKey||j.metaKey!==metaKey||(j.runBackupKey!==undefined&&j.runBackupKey!==runBackupKey)||(j.metaBackupKey!==undefined&&j.metaBackupKey!==metaBackupKey)||(j.run!==null&&typeof j.run!=="string")||typeof j.meta!=="string")return "invalid";
+    try { if((j.run!==null&&!validRun(JSON.parse(j.run as string)))||!validMeta(JSON.parse(j.meta)))return "invalid"; } catch { return "invalid"; }
+    if(j.run===null)storage.removeItem(runBackupKey);else storage.setItem(runBackupKey,j.run as string);
     storage.setItem(metaBackupKey,j.meta);
-    storage.setItem(runKey,j.run);
+    if(j.run===null)storage.removeItem(runKey);else storage.setItem(runKey,j.run as string);
     storage.setItem(metaKey,j.meta);
     storage.removeItem(journalKey);
     return "replayed";
