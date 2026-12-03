@@ -86,7 +86,7 @@ export const BOSS_TACTICS: Record<number,BossTactic>={
   70:{trait:"blind",weakness:"聖",resistance:"雷",telegraph:"天蓋の瞳が視界を闇で覆う",hint:"暗闇予告を防御し、外れが続く前に薬で解除する。",pattern:["status","attack","heavy","guard"],phasePattern:["status","heavy","attack"],statusKind:"blind"},
   80:{trait:"armorPierce",weakness:"炎",resistance:"氷",telegraph:"冥河の牙は鎧の隙間を噛み裂く",hint:"守備を貫くためHPを高く保つ。出血予告は防御する。",pattern:["attack","status","charge","heavy"],phasePattern:["heavy","status","attack","heavy"],statusKind:"bleed"},
   90:{trait:"tripleHit",weakness:"打撃",resistance:"斬撃",telegraph:"二つの影が三度ずつ斬り結ぶ",hint:"通常攻撃も重い。攻撃予告でもHP半分以下なら防御する。",pattern:["attack","guard","attack","heavy"],phasePattern:["attack","heavy","attack","heavy"]},
-  100:{trait:"execute",weakness:"雷",resistance:"炎",telegraph:"半分まで削ると王冠が割れ、力を溜め直す",hint:"王冠が割れたあとの溜めは回復の好機。HP35%以下を残さない。",pattern:["attack","guard","status","charge","heavy"],phasePattern:["charge","status","heavy","attack","guard","heavy"],statusKind:"paralysis"},
+  100:{trait:"execute",weakness:"雷",resistance:"炎",telegraph:"半分まで削ると王冠が割れ、力を溜め直す",hint:"各形態の最初の溜めは防御でMP回復。HPが危険なら道具で回復する。",pattern:["attack","guard","status","charge","heavy"],phasePattern:["charge","status","heavy","attack","guard","heavy"],statusKind:"paralysis"},
 };
 
 export const monsterNameFor = (index: number) => MONSTER_CATALOG[Math.abs(index) % MONSTER_CATALOG.length].name;

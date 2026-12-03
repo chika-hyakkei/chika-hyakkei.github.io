@@ -13,6 +13,7 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:balance": "node scripts/combat-audit.mjs",
     "test:campaign": "node scripts/campaign-audit.mjs",
+    "test:finale": "node scripts/finale-audit.mjs",
     "test:balance:abstract": "node scripts/balance-report.mjs",
     "typecheck": "tsc --noEmit --incremental false",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",

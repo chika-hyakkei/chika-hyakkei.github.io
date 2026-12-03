@@ -75,7 +75,7 @@ function nextStep(run,visit,shopped,chestsOnFloor,style){
   .sort(([ax,ay],[bx,by])=>(visit.get(key({x:run.player.x+ax,y:run.player.y+ay}))??0)-(visit.get(key({x:run.player.x+bx,y:run.player.y+by}))??0))[0];
 }
 
-function actionFor(run,readWarnings,lastAction){
+export function actionFor(run,readWarnings,lastAction){
  const enemy=run.battle,{maxHp,maxMp,atk}=stats(run);
  const ratio=run.hp/maxHp,weak=run.hp<Math.max(8,maxHp*.38);
  const skill1=run.mp>=skillCost(run,0),skill2=run.mp>=skillCost(run,1);
@@ -118,7 +118,7 @@ function actionFor(run,readWarnings,lastAction){
    const damage=(enemy.hp-next.battle.hp)/enemy.maxHp;
    const hpValue=(next.hp-run.hp)/maxHp*weight;
    const ailmentValue=(run.statuses.reduce((sum,status)=>sum+status.turns,0)-next.statuses.reduce((sum,status)=>sum+status.turns,0))*.035;
-   const manaValue=(next.mp-run.mp)*.064/Math.max(1,maxMp/18);
+   const manaValue=(next.mp-run.mp)*.064/Math.max(1,maxMp/18)*(plan.finalFocusWindow&&run.mp<maxMp*.1?2.5:1);
    const potionCost=(run.potions-next.potions)*(ratio>.6?.49:.26);
    const bombCost=(run.bombs-next.bombs)*(enemy.boss?.17:.42);
    const supplyCost=action.startsWith("c")?.11:0;
@@ -127,7 +127,7 @@ function actionFor(run,readWarnings,lastAction){
    const repeatCost=action==="guard"&&lastAction==="guard"&&damage<=0?.1:0;
    score+=damage*1.57+hpValue+manaValue+ailmentValue-potionCost-bombCost-supplyCost-dangerCost-repeatCost;
   }
-  if(action==="guard"&&plan.hit[1]===0&&!plan.ailment)score-=.12;
+  if(action==="guard"&&plan.hit[1]===0&&!plan.ailment&&!plan.guardFocus)score-=.12;
   if(score>bestScore){bestScore=score;best=action;}
  }
  return best;
@@ -152,7 +152,7 @@ export function survivesSupplyTurn(run,id){
 }
 const supplyMetrics=()=>Object.fromEntries(SUPPLY_IDS.map(id=>[id,{found:0,used:0,heldOnDeath:0,usableOnDeath:0,couldSurviveWithoutPotion:0}]));
 
-export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic",introRoute="treasure",art="standard"}={}){
+export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{intro=false,starterKit="classic",introRoute="treasure",art="standard",onFinalFloor,onFinalEntry}={}){
  const build=builds[buildName];
  let run=withStartingKit(createRun(job,1,seed,"AUDIT",`audit-${seed}-${job}`,intro),starterKit,STARTING_KIT_MASTERY);
  if(art==="mastery")run=withMasteryArt(run,MASTERY_ARTS[job].id,ART_MASTERY);
@@ -195,6 +195,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
    shopped=true;
   }else if(run.phase==="battle"){
    if(run.floor===100&&run.battle.boss){
+    if(!finalFight)onFinalEntry?.(run,{seed,job,build:buildName,readWarnings});
     finalFight=true;
     finalPhaseTwo ||= run.battle.hp*2<=run.battle.maxHp;
    }
@@ -242,6 +243,7 @@ export function simulateCampaign(seed,job,buildName="attack",readWarnings=true,{
   else if(run.phase==="ending")break;
   else {cause="unexpected_phase";break;}
   if(run.floor!==previousFloor){
+   if(run.floor===100)onFinalFloor?.(run,{seed,job,build:buildName,readWarnings});
    reached[run.floor]={level:run.level,hp:run.hp,potions:run.potions};
    floorChestStart=run.chestsOpened;
    visits=new Map();shopped=false;

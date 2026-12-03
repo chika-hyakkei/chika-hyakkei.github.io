@@ -15,6 +15,11 @@ const mageInterrupts=(skill:0|1,intent:EnemyIntent,trait:MonsterTrait)=>
   skill===1?intent==="attack":trait==="regenerate"&&(intent==="guard"||intent==="charge");
 const mageGuardFocus=(run:Run,enemy:BattleEnemy,maxMp?:number)=>
   run.job==="mage"&&enemy.intent==="heavy"?Math.min(1,Math.max(0,(maxMp??stats(run).maxMp)-run.mp)):0;
+const finalFirstCharge=BOSS_TACTICS[100].pattern.indexOf("charge");
+const isFinalFocusWindow=(run:Run,enemy:BattleEnemy)=>
+  run.floor===100&&enemy.boss&&enemy.intent==="charge"&&enemy.turn===(enemy.phaseStartTurn??finalFirstCharge);
+const finalGuardFocus=(run:Run,enemy:BattleEnemy,maxMp:number)=>
+  isFinalFocusWindow(run,enemy)?Math.max(0,Math.min(18,maxMp-run.mp)):0;
 
 export function mageSpellHint(run:Run,skill:0|1){
   if(run.job!=="mage"||!run.battle)return null;
@@ -72,7 +77,7 @@ export function resolveBattleAction(g:Run,mode:BattleCommand,graveItems:OwnedGea
   let victory:BattleEnemy|null=null,death:FinishDetail|null=null;
   let impact:CombatImpact|undefined;
   const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems);};
-  const act=(g:Run):Run=>{if(!g||g.phase!=="battle"||!g.battle||g.pendingEnemyTurn)return g;let b={...g.battle},next={...g},message="";const st=stats(g),record=monsterRecordFor(b.catalogId),bossTactic=b.boss?BOSS_TACTICS[g.floor]:undefined,trait=bossTactic?.trait??record.trait,affinityTarget=bossTactic??record;let [r,seed]=nextRandom(g.seed);next.seed=seed;if(mode!=="potion"&&g.statuses.some(status=>status.kind==="paralysis")&&r<.28)return queueEnemyTurn(next,b,"麻痺で体が動かない！");if(mode==="guard"){next.guard=.4;return queueEnemyTurn(next,b,"防御の構え。");}if(mode==="potion"){const potion=preparePotion(g,st.maxHp);if(potion.kind==="empty")return{...g,message:"回復薬を持っていない。",notice:{type:"message",en:"No Potions left."}};if(potion.kind==="full")return{...g,message:"HPは満タンで、状態異常もない。",notice:{type:"message",en:"HP is full and you have no ailments."}};return queueEnemyTurn({...potion.run,seed},b,`回復薬でHPを${potion.heal}回復した。`);}if(mode==="bomb"){if(g.bombs<=0)return{...g,message:"爆裂石を持っていない。"};next.bombs--;const baseDamage=Math.max(24,Math.ceil(b.maxHp*.38)+g.floor),guardScale=b.intent==="guard"?(trait==="shell"?.18:trait==="shieldWall"?.25:.55):1,affinity=damageMultiplierFor(affinityTarget,"blast"),damage=Math.max(1,Math.floor(baseDamage*affinity*guardScale));impact=affinityImpact(affinity);b.hp-=damage;if(b.hp<=0)return win(next,b);return queueEnemyTurn(next,b,`爆裂石が砕け、${damage}の傷を与えた！${affinity>1?" 弱点を突いた！":""}${guardScale<1?" 敵の防御に阻まれた。":""}`);}if(mode==="flee"){if(b.boss)return{...g,message:"階層主からは逃げられない！"};if(r<.65+(g.job==="thief"?.2:0))return{...g,phase:"explore",battle:null,pendingEnemyTurn:null,enemies:retreatEnemyAfterEscape(g.map,g.player,g.enemies,b.id),message:"闇へ身を隠し、敵を振り切った。"};return queueEnemyTurn(next,b,"逃げ道を塞がれた！");}
+  const act=(g:Run):Run=>{if(!g||g.phase!=="battle"||!g.battle||g.pendingEnemyTurn)return g;let b={...g.battle},next={...g},message="";const st=stats(g),record=monsterRecordFor(b.catalogId),bossTactic=b.boss?BOSS_TACTICS[g.floor]:undefined,trait=bossTactic?.trait??record.trait,affinityTarget=bossTactic??record;let [r,seed]=nextRandom(g.seed);next.seed=seed;if(mode!=="potion"&&g.statuses.some(status=>status.kind==="paralysis")&&r<.28)return queueEnemyTurn(next,b,"麻痺で体が動かない！");if(mode==="guard"){next.guard=.4;const focus=finalGuardFocus(g,b,st.maxMp);next.mp+=focus;return queueEnemyTurn(next,b,focus?`防御しながら息を整え、MPを${focus}回復。`:"防御の構え。");}if(mode==="potion"){const potion=preparePotion(g,st.maxHp);if(potion.kind==="empty")return{...g,message:"回復薬を持っていない。",notice:{type:"message",en:"No Potions left."}};if(potion.kind==="full")return{...g,message:"HPは満タンで、状態異常もない。",notice:{type:"message",en:"HP is full and you have no ailments."}};return queueEnemyTurn({...potion.run,seed},b,`回復薬でHPを${potion.heal}回復した。`);}if(mode==="bomb"){if(g.bombs<=0)return{...g,message:"爆裂石を持っていない。"};next.bombs--;const baseDamage=Math.max(24,Math.ceil(b.maxHp*.38)+g.floor),guardScale=b.intent==="guard"?(trait==="shell"?.18:trait==="shieldWall"?.25:.55):1,affinity=damageMultiplierFor(affinityTarget,"blast"),damage=Math.max(1,Math.floor(baseDamage*affinity*guardScale));impact=affinityImpact(affinity);b.hp-=damage;if(b.hp<=0)return win(next,b);return queueEnemyTurn(next,b,`爆裂石が砕け、${damage}の傷を与えた！${affinity>1?" 弱点を突いた！":""}${guardScale<1?" 敵の防御に阻まれた。":""}`);}if(mode==="flee"){if(b.boss)return{...g,message:"階層主からは逃げられない！"};if(r<.65+(g.job==="thief"?.2:0))return{...g,phase:"explore",battle:null,pendingEnemyTurn:null,enemies:retreatEnemyAfterEscape(g.map,g.player,g.enemies,b.id),message:"闇へ身を隠し、敵を振り切った。"};return queueEnemyTurn(next,b,"逃げ道を塞がれた！");}
     let damage=0,skip=false,masteryGuardScale:number|undefined,damageKind:DamageKind=weaponStyleFor(g.equipment.weapon);if(mode==="attack"){damage=Math.max(1,st.atk-b.def+Math.floor(r*4));message=`${g.name}の攻撃。`;}else{const which=mode==="skill1"?0:1;const cost=skillCost(g,which);if(g.mp<cost)return{...g,message:"MPが足りない。"};next.mp-=cost;
       const art=masteryArtFor(g,which);
       if(art){const effect=masteryEffect(art,g,next,b,st);damage=effect.damage;damageKind=effect.kind??damageKind;skip=effect.skip??false;masteryGuardScale=effect.guardScale;message=effect.message;}
@@ -106,13 +111,15 @@ function hpAfterEnemyTurn(run:Run,enemy:BattleEnemy){
 export function forecastEnemyTurn(run:Run) {
   const enemy=run.battle;
   if(!enemy)return null;
+  const finalFocusWindow=isFinalFocusWindow(run,enemy);
   return {
     hit:[incomingAttack(run,enemy,1,0),incomingAttack(run,enemy,1,2)] as const,
     guarded:[incomingAttack(run,enemy,.4,0),incomingAttack(run,enemy,.4,2)] as const,
     ongoing:statusDamage(run.statuses),
     ailment:enemy.intent==="status"?statusFor(enemy,run.floor):null,
     guardCounter:counterDamageFor(run,enemy),
-    guardFocus:mageGuardFocus(run,enemy),
+    guardFocus:finalFocusWindow?finalGuardFocus(run,enemy,stats(run).maxMp):mageGuardFocus(run,enemy),
+    finalFocusWindow,
   };
 }
 

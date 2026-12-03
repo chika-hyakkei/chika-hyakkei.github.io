@@ -129,6 +129,36 @@ test("the final boss opens its second phase with a recovery window and resumes m
  assert.equal(counter.battle.intent,"charge");
  assert.equal(normalizeRun({...reply,battle:{...reply.battle,phaseStartTurn:99}}),null);
 });
+test("only the first charge in each final form offers a forecasted MP recovery for basic Guard",()=>{
+ const entry=createRun("warrior",100,3919);
+ const boss=enemyFor(entry.enemies.find(enemy=>enemy.boss),100);
+ const base={...entry,level:100,hp:250,mp:0,phase:"battle"};
+ const first={...base,battle:{...boss,intent:"charge",turn:3}};
+ const second={...base,battle:{...boss,hp:1000,intent:"charge",turn:18,phaseStartTurn:18}};
+ for(const g of [first,second]){
+  const plan=forecastEnemyTurn(g);
+  assert.equal(plan.hit[1],0);
+  assert.equal(plan.finalFocusWindow,true);
+  assert.equal(plan.guardFocus,18);
+  const action=resolveBattleAction(g,"guard").run;
+  assert.equal(action.mp,18);
+  assert.equal(action.potions,g.potions);
+  const saved=normalizeRun(JSON.parse(JSON.stringify(action)));
+  const pending=saved.pendingEnemyTurn;
+  const continued=resolveEnemyTurn({...saved,pendingEnemyTurn:null},pending.battle,pending.message,pending.skip).run;
+  assert.equal(continued.mp,18);
+  assert.equal(forecastEnemyTurn(continued).guardFocus,0);
+  const full={...g,mp:stats(g).maxMp-2};
+  assert.equal(resolveBattleAction(full,"guard").run.mp,stats(g).maxMp);
+  assert.equal(resolveBattleAction(g,"potion").run.mp,0);
+  assert.equal(resolveBattleAction({...g,seed:0,statuses:[{kind:"paralysis",turns:1}]},"guard").run.mp,0);
+ }
+ for(const g of [{...first,floor:90},{...first,battle:{...first.battle,boss:false}},
+  {...first,battle:{...first.battle,turn:8}},{...second,battle:{...second.battle,turn:24}}]){
+  assert.equal(forecastEnemyTurn(g).guardFocus,0);
+  assert.equal(resolveBattleAction(g,"guard").run.mp,0);
+ }
+});
 test("chests use independent rolls and make all 80 equipment IDs obtainable",()=>{
  const found=new Set();
  for(const floor of [1,21,41,61,81]){

@@ -17,6 +17,7 @@ npm test
 npm run typecheck
 npm run test:balance
 npm run test:campaign -- --seeds=100 --summary
+npm run test:finale -- --seeds=160
 ```
 
 GitHub Pages向けの静的出力は `npm run build:pages` で `site/` に生成します。

@@ -28,6 +28,7 @@
 .battle .forecast-values>span{border:1px solid #b18c6745;background:#0906066a;padding:3px 5px}
 .battle .forecast-values>span:has(strong){white-space:nowrap}
 .battle .forecast-values strong{color:#f8e9ce}
+.battle .forecast-values .final-focus{background:#182c32;border-color:#76a6b5;color:#e2f5fb}
 .battle .boss-stage{display:inline-block;margin:2px auto 5px;padding:3px 8px;border:1px solid #a8754d;color:#ffdba2;font-size:.75rem}
 .map-row{display:contents}
 .depth-map:focus-visible{outline:2px solid #e1bf7a;outline-offset:3px}
