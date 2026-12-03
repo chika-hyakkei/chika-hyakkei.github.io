@@ -15,7 +15,7 @@
 .opening-preview,.opening-note{display:none}
 .tile.tap-target{cursor:pointer}.tile.tap-target:hover,.tile.tap-target:focus-visible{box-shadow:inset 0 0 0 2px var(--gold);outline:none}
 .webgame-vote{display:flex;align-items:center;line-height:0}.webgame-vote img{display:block;max-width:112px;height:auto}.webgame-vote:focus-visible{outline:2px solid var(--gold);outline-offset:2px}@media(max-width:430px){.webgame-vote img{max-width:92px}}
-.site-logo{display:flex;align-items:flex-end;min-width:0;line-height:0}.site-logo img{display:block;width:clamp(250px,31vw,390px);height:auto;filter:drop-shadow(0 3px 0 #030507)}@media(max-width:760px){.site-logo img{width:min(52vw,280px)}.records{justify-content:flex-end}}@media(max-width:430px){.site-logo img{width:43vw}.records{gap:4px}.records button{padding:7px 5px;font-size:.52rem}.webgame-vote img{max-width:70px}}
+.site-logo{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.1}.site-logo-title{color:#f7d791;font-family:serif;font-weight:900;font-size:clamp(2rem,4vw,3.4rem);letter-spacing:.08em;text-shadow:2px 2px #724720,4px 4px #030507}.site-logo-subtitle{margin-top:6px;color:#dbc89e;font-size:.66rem;letter-spacing:.04em}@media(max-width:760px){.records{justify-content:flex-end}}@media(max-width:430px){.site-logo-title{font-size:clamp(1.7rem,8vw,2.3rem)}.site-logo-subtitle{font-size:.55rem}.records{gap:4px}.records button{padding:7px 5px;font-size:.52rem}.webgame-vote img{max-width:70px}}
 .analytics-note{display:block;margin-top:8px;color:#77827b;font-size:.51rem}
 
 /* Phase 7 retry loop: result cards stay in normal flow instead of covering the name field. */

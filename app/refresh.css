@@ -32,7 +32,8 @@
 .battle .boss-stage{display:inline-block;margin:2px auto 5px;padding:3px 8px;border:1px solid #a8754d;color:#ffdba2;font-size:.75rem}
 .map-row{display:contents}
 .depth-map:focus-visible{outline:2px solid #e1bf7a;outline-offset:3px}
-.on-adventure .site-logo img{width:clamp(96px,18vw,168px)}
+.on-adventure .site-logo-title{font-size:clamp(1.4rem,2.5vw,2rem)}
+.on-adventure .site-logo-subtitle{font-size:.55rem}
 .depth-map.intro-map{--depth-floor:#24392e}
 .intro-map .tile.seen.t-wall{--depth-wall:#26302c}
 .depth-map .map-danger::after{

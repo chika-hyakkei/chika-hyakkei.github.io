@@ -24,7 +24,7 @@ test("descent has pointer steering, held keys, RAF, pause, a clear legend and a 
 });
 test("retains title assets, compact gauges, archives, keyboard controls and guarded return",async()=>{
  const page=await read("app/page.tsx"),css=await read("app/grim.css");
- for(const required of ["title-logo.webp","GemGauge","ItemList","Bestiary","UPDATE_NOTES","ALL-TIME TOP 3","test-mode-entry","danger-confirm","setConfirmReturn(true)"])assert.ok(page.includes(required),required);
+ for(const required of ["site-logo-title","地下100階を目指す探索RPG","GemGauge","ItemList","Bestiary","UPDATE_NOTES","ALL-TIME TOP 3","test-mode-entry","danger-confirm","setConfirmReturn(true)"])assert.ok(page.includes(required),required);
  assert.ok(page.indexOf('className="primary continue-descent"')<page.indexOf('className="return-request"'));
  assert.match(await read("app/globals.css"),/title-adventure\.jpg/);
  assert.match(css,/\.chest-mark:before/);assert.doesNotMatch(css,/\.battle\.modal:before\{[^}]*transparent 49%/);
@@ -44,6 +44,11 @@ test("keeps the English route and analytics separate from offline game assets",a
  assert.doesNotMatch(layout,/static\.cloudflareinsights\.com/);assert.match(layout,/ranking-config\.js/);assert.match(layout,/manifest\.webmanifest/);
  assert.match(sw,/url\.pathname === "\/ranking-config\.js"/);assert.match(sw,/await cache\.put/);
  assert.match(exporter,/assetPaths/);assert.match(exporter,/createHash/);assert.match(exporter,/CORE_URLS/);
+});
+test("installed name and current header describe the 100-floor goal",async()=>{
+ const manifest=JSON.parse(await read("public/manifest.webmanifest")),page=await read("app/page.tsx"),exporter=await read("scripts/build-github-pages.mjs");
+ assert.match(manifest.name,/100階/);assert.doesNotMatch(manifest.name,/無限|endless/i);
+ assert.doesNotMatch(page,/title-logo\.webp/);assert.match(exporter,/rm\(resolve\(outputDir, "assets\/title-logo\.webp"\)/);
 });
 test("only the canonical production site configures ranking and analytics",async()=>{
  const config=await read("public/ranking-config.js"),page=await read("app/page.tsx");

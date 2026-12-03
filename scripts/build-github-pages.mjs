@@ -10,6 +10,8 @@ const outputDir = resolve(root, "site");
 await rm(outputDir, { recursive: true, force: true });
 await mkdir(outputDir, { recursive: true });
 await cp(clientDir, outputDir, { recursive: true, force: true });
+// Keep the old artwork in source history but do not publish its obsolete title.
+await rm(resolve(outputDir, "assets/title-logo.webp"), { force: true });
 
 const { default: worker } = await import(`${pathToFileURL(resolve(root, "dist/server/index.js")).href}?github-pages=${Date.now()}`);
 const response = await worker.fetch(new Request("https://chika-hyakkei.github.io/", { headers: { accept: "text/html" } }), {
