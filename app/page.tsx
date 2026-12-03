@@ -24,7 +24,7 @@ import { ART_MASTERY, MASTERY_ARTS, masteryArtFor, skillCost, skillName, standar
 import { descendTo, mapFrame, planTapStep, stepDungeon, stepsApart, visibleBattleRisk } from "./exploration";
 import { buyFromMerchant, equipFromBag, inventoryBlocksGear, merchantOffers, potionCost, sellToMerchant } from "./shop-rules";
 import { bossArchiveKey, lostGear, recordBestiary, questMasteryBonus, titleFor, updateMetaAfterRun, prepareGraveRecovery } from "./progression";
-import { commitGravePair, resumeGravePair } from "./grave-transaction";
+import { commitGravePair as writeGravePair, resumeGravePair as replayGravePair } from "./grave-transaction";
 import type { LostSupplyId } from "./grave-supplies";
 import { FINAL_TITLE, HERO_COLORS, heroColorFor, unlockedHeroColor } from "./wardrobe";
 import { forecastEnemyTurn, forecastPotionUse, forecastSupplyUse, mageSpellHint, resolveBattleAction, resolveEnemyTurn, resolveSupply, type BattleResolution } from "./battle-engine";
@@ -43,6 +43,8 @@ const META_KEY = "chika-hyakkei-meta-v2";
 const LEGACY_META_KEY = "chika-hyakkei-meta-v1";
 const META_BACKUP_KEY = "chika-hyakkei-meta-backup-v1";
 const META_QUARANTINE_KEY = "chika-hyakkei-meta-quarantine-v1";
+const commitGravePair=(storage:Storage,journal:string,runKey:string,metaKey:string,run:string,meta:string)=>writeGravePair(storage,journal,runKey,metaKey,RUN_BACKUP_KEY,META_BACKUP_KEY,run,meta);
+const resumeGravePair=(storage:Storage,journal:string,runKey:string,metaKey:string,validRun:typeof normalizeRun,validMeta:typeof normalizeMeta)=>replayGravePair(storage,journal,runKey,metaKey,RUN_BACKUP_KEY,META_BACKUP_KEY,validRun,validMeta);
 const W = 13, H = 11;
 const SFX_MAX_GAIN = .04;
 const SUPPLY_IDS: SupplyId[] = ["c2","c4","c5","c6","c7","c8","c9","c10"];
