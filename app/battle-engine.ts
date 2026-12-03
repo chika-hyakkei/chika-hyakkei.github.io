@@ -5,10 +5,11 @@ import { stats, INTENTS, statusName, statusFor, statusDamage, statusText, nextIn
 import { masteryArtFor, skillCost, type MasteryArt } from "./skills.ts";
 import type { Run, BattleEnemy, OwnedGear, SupplyId, StatusKind, FinishDetail, GameNotice, EnemyIntent, CombatImpact } from "./game-types.ts";
 import type { BattleCommand } from "./battle-presentation.ts";
+import type { LostSupply } from "./grave-supplies.ts";
 export type BattleResolution={run:Run;victory:BattleEnemy|null;death:FinishDetail|null};
 const queueEnemyTurn=(g:Run,b:BattleEnemy,message:string,skip=false):Run=>({...g,battle:b,message,pendingEnemyTurn:{battle:b,message,skip}});
 
-export const victoryRun=(g:Run,b:BattleEnemy,graveItems:OwnedGear[]=[]):Run=>{if(b.graveEater)return{...g,phase:graveItems.length?"recoveryChoice":"explore",battle:null,pendingEnemyTurn:null,enemies:g.enemies.filter(e=>e.id!==b.id),recovery:graveItems,message:"遺品喰らいを倒した！"};const exp=g.exp+b.exp;let level=g.level;let remain=exp;let hp=g.hp,mp=g.mp;while(remain>=level*12){remain-=level*12;level++;hp+=5;mp+=2;}const bosses=g.bosses+(b.boss?1:0),combo=g.combo+1,echo=combo%3===0,final=b.boss&&g.floor===100;const echoHeal=echo?Math.ceil(stats(g).maxHp*.15):0,bloodHeal=g.relics?.includes("r1")?4:0,gold=Math.ceil(b.gold*(g.relics?.includes("r2")?1.15:1));hp=Math.min(stats({...g,level}).maxHp,hp+echoHeal+bloodHeal);mp=Math.min(stats({...g,level}).maxMp,mp);const gotBomb=echo&&g.bombs<2;const next={...g,relics:final?[...new Set([...g.relics,"r10"])]:g.relics,phase:(final?"ending":b.boss?"relicChoice":"explore") as Run["phase"],battle:null,pendingEnemyTurn:null,enemies:g.enemies.filter(e=>e.id!==b.id),gold:g.gold+gold,totalGold:g.totalGold+gold,kills:g.kills+1,bosses,combo,bombs:gotBomb?g.bombs+1:g.bombs,level,exp:remain,hp,mp,message:final?"百景の奈落王は霧となって消えた。地下百景、踏破。":`${b.name}を倒した！ ${gold}Gを得た。${bloodHeal?` 血の杯でHPを${bloodHeal}回復。`:""}${echo?` 魂火連鎖！ HPを${echoHeal}回復${gotBomb?"、爆裂石を得た":""}。`:""}${b.boss?" 遺物を1つ選べ。":""}${level>g.level?` レベル${level}へ！`:""}`};return next;};
+export const victoryRun=(g:Run,b:BattleEnemy,graveItems:OwnedGear[]=[],graveSupplies:LostSupply[]=[]):Run=>{if(b.graveEater)return{...g,phase:graveItems.length||graveSupplies.length?"recoveryChoice":"explore",battle:null,pendingEnemyTurn:null,enemies:g.enemies.filter(e=>e.id!==b.id),recovery:graveItems,recoverySupplies:graveSupplies,message:"遺品喰らいを倒した！"};const exp=g.exp+b.exp;let level=g.level;let remain=exp;let hp=g.hp,mp=g.mp;while(remain>=level*12){remain-=level*12;level++;hp+=5;mp+=2;}const bosses=g.bosses+(b.boss?1:0),combo=g.combo+1,echo=combo%3===0,final=b.boss&&g.floor===100;const echoHeal=echo?Math.ceil(stats(g).maxHp*.15):0,bloodHeal=g.relics?.includes("r1")?4:0,gold=Math.ceil(b.gold*(g.relics?.includes("r2")?1.15:1));hp=Math.min(stats({...g,level}).maxHp,hp+echoHeal+bloodHeal);mp=Math.min(stats({...g,level}).maxMp,mp);const gotBomb=echo&&g.bombs<2;const next={...g,relics:final?[...new Set([...g.relics,"r10"])]:g.relics,phase:(final?"ending":b.boss?"relicChoice":"explore") as Run["phase"],battle:null,pendingEnemyTurn:null,enemies:g.enemies.filter(e=>e.id!==b.id),gold:g.gold+gold,totalGold:g.totalGold+gold,kills:g.kills+1,bosses,combo,bombs:gotBomb?g.bombs+1:g.bombs,level,exp:remain,hp,mp,message:final?"百景の奈落王は霧となって消えた。地下百景、踏破。":`${b.name}を倒した！ ${gold}Gを得た。${bloodHeal?` 血の杯でHPを${bloodHeal}回復。`:""}${echo?` 魂火連鎖！ HPを${echoHeal}回復${gotBomb?"、爆裂石を得た":""}。`:""}${b.boss?" 遺物を1つ選べ。":""}${level>g.level?` レベル${level}へ！`:""}`};return next;};
 
 const affinityImpact=(multiplier:number):CombatImpact|undefined=>multiplier>1?"weak":multiplier<1?"resisted":undefined;
 const mageInterrupts=(skill:0|1,intent:EnemyIntent,trait:MonsterTrait)=>
@@ -73,10 +74,10 @@ function withBattleNotice(old:Run,next:Run,command:string,enemyIntent:EnemyInten
   return {...next,notice};
 }
 
-export function resolveBattleAction(g:Run,mode:BattleCommand,graveItems:OwnedGear[]=[]):BattleResolution{
+export function resolveBattleAction(g:Run,mode:BattleCommand,graveItems:OwnedGear[]=[],graveSupplies:LostSupply[]=[]):BattleResolution{
   let victory:BattleEnemy|null=null,death:FinishDetail|null=null;
   let impact:CombatImpact|undefined;
-  const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems);};
+  const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems,graveSupplies);};
   const act=(g:Run):Run=>{if(!g||g.phase!=="battle"||!g.battle||g.pendingEnemyTurn)return g;let b={...g.battle},next={...g},message="";const st=stats(g),record=monsterRecordFor(b.catalogId),bossTactic=b.boss?BOSS_TACTICS[g.floor]:undefined,trait=bossTactic?.trait??record.trait,affinityTarget=bossTactic??record;let [r,seed]=nextRandom(g.seed);next.seed=seed;if(mode!=="potion"&&g.statuses.some(status=>status.kind==="paralysis")&&r<.28)return queueEnemyTurn(next,b,"麻痺で体が動かない！");if(mode==="guard"){next.guard=.4;const focus=finalGuardFocus(g,b,st.maxMp);next.mp+=focus;return queueEnemyTurn(next,b,focus?`防御しながら息を整え、MPを${focus}回復。`:"防御の構え。");}if(mode==="potion"){const potion=preparePotion(g,st.maxHp);if(potion.kind==="empty")return{...g,message:"回復薬を持っていない。",notice:{type:"message",en:"No Potions left."}};if(potion.kind==="full")return{...g,message:"HPは満タンで、状態異常もない。",notice:{type:"message",en:"HP is full and you have no ailments."}};return queueEnemyTurn({...potion.run,seed},b,`回復薬でHPを${potion.heal}回復した。`);}if(mode==="bomb"){if(g.bombs<=0)return{...g,message:"爆裂石を持っていない。"};next.bombs--;const baseDamage=Math.max(24,Math.ceil(b.maxHp*.38)+g.floor),guardScale=b.intent==="guard"?(trait==="shell"?.18:trait==="shieldWall"?.25:.55):1,affinity=damageMultiplierFor(affinityTarget,"blast"),damage=Math.max(1,Math.floor(baseDamage*affinity*guardScale));impact=affinityImpact(affinity);b.hp-=damage;if(b.hp<=0)return win(next,b);return queueEnemyTurn(next,b,`爆裂石が砕け、${damage}の傷を与えた！${affinity>1?" 弱点を突いた！":""}${guardScale<1?" 敵の防御に阻まれた。":""}`);}if(mode==="flee"){if(b.boss)return{...g,message:"階層主からは逃げられない！"};if(r<.65+(g.job==="thief"?.2:0))return{...g,phase:"explore",battle:null,pendingEnemyTurn:null,enemies:retreatEnemyAfterEscape(g.map,g.player,g.enemies,b.id),message:"闇へ身を隠し、敵を振り切った。"};return queueEnemyTurn(next,b,"逃げ道を塞がれた！");}
     let damage=0,skip=false,masteryGuardScale:number|undefined,damageKind:DamageKind=weaponStyleFor(g.equipment.weapon);if(mode==="attack"){damage=Math.max(1,st.atk-b.def+Math.floor(r*4));message=`${g.name}の攻撃。`;}else{const which=mode==="skill1"?0:1;const cost=skillCost(g,which);if(g.mp<cost)return{...g,message:"MPが足りない。"};next.mp-=cost;
       const art=masteryArtFor(g,which);
@@ -137,10 +138,10 @@ function counterDamageFor(run:Run,enemy:BattleEnemy) {
   return !INTENTS[enemy.intent].multiplier||!power?0:Math.max(1,Math.floor(stats(run).atk*power/100));
 }
 
-export function resolveEnemyTurn(g:Run,b:BattleEnemy,message:string,skip=false,graveItems:OwnedGear[]=[]):BattleResolution{
+export function resolveEnemyTurn(g:Run,b:BattleEnemy,message:string,skip=false,graveItems:OwnedGear[]=[],graveSupplies:LostSupply[]=[]):BattleResolution{
   let victory:BattleEnemy|null=null,death:FinishDetail|null=null;
   let interrupted=false;
-  const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems);};
+  const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems,graveSupplies);};
   const act=(g:Run,b:BattleEnemy,message:string,skip=false):Run=>{
     const current=INTENTS[b.intent], record=monsterRecordFor(b.catalogId), bossTactic=b.boss?BOSS_TACTICS[g.floor]:undefined, trait=bossTactic?.trait??record.trait, activeStatuses=g.statuses;
     const dot=statusDamage(activeStatuses);
@@ -230,10 +231,10 @@ export function forecastSupplyUse(run:Run,id:SupplyId) {
   return {kind:"support",heal:plan.heal,mpGain:plan.mpGain,removed:plan.removed,...hpAfterEnemyTurn(plan.run,enemy)} as const;
 }
 
-export function resolveSupply(g:Run,id:SupplyId,graveItems:OwnedGear[]=[]):BattleResolution{
+export function resolveSupply(g:Run,id:SupplyId,graveItems:OwnedGear[]=[],graveSupplies:LostSupply[]=[]):BattleResolution{
   let victory:BattleEnemy|null=null,death:FinishDetail|null=null;
   let impact:CombatImpact|undefined;
-  const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems);};
+  const win=(run:Run,battle:BattleEnemy):Run=>{victory=battle;return victoryRun(run,battle,graveItems,graveSupplies);};
   const act=(g:Run):Run=>{
     if(g.phase!=="battle"||!g.battle||g.pendingEnemyTurn)return g;
     const unavailable=supplyUnavailableReason(g,id);

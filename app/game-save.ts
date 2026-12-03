@@ -85,7 +85,7 @@ export function normalizeRun(value:unknown):Run|null {
   const landmark=point(value.landmark)&&object(value.landmark)&&value.map[Number(value.landmark.y)][Number(value.landmark.x)]==="."
     ?{x:Number(value.landmark.x),y:Number(value.landmark.y)}:undefined;
   if(!Array.isArray(value.enemies)||!value.enemies.every(enemy)||!Array.isArray(value.opened)||!value.opened.every(id=>integer(id,0,142))||!object(value.equipment))return null;
-  const inventory=gearArray(value.inventory??[]),recovery=gearArray(value.recovery??[]);if(!inventory||!recovery)return null;
+  const inventory=gearArray(value.inventory??[]),recovery=gearArray(value.recovery??[]),recoverySupplies=normalizeLostSupplies(value.recoverySupplies);if(!inventory||!recovery)return null;
   const equipment:Run["equipment"]={weapon:null,armor:null,accessory:null};
   for(const kind of kinds){const raw=value.equipment[kind];if(raw!==null&&raw!==undefined){const item=normalizeOwnedGear(raw);if(!item||item.kind!==kind)return null;equipment[kind]=item;}}
   const b=value.battle?battle(value.battle,Number(value.floor)):null;if(value.battle&&!b||value.phase==="battle"&&!b||value.phase!=="battle"&&b)return null;
@@ -102,12 +102,12 @@ export function normalizeRun(value:unknown):Run|null {
   const bombs=optional(value.bombs,0),combo=optional(value.combo,0),chestsOpened=optional(value.chestsOpened,value.opened.length);
   if(bombs===null||combo===null||chestsOpened===null)return null;
   const runId=typeof value.runId==="string"&&value.runId?value.runId:"legacy-"+value.seed+"-"+value.nextUid;
-  return {...value,notice:normalizeNotice(value.notice),runId,chestsOpened:Math.max(chestsOpened,value.opened.length),inventory,recovery,equipment,battle:b,pendingEnemyTurn,landmark,
+  return {...value,notice:normalizeNotice(value.notice),runId,chestsOpened:Math.max(chestsOpened,value.opened.length),inventory,recovery,recoverySupplies,equipment,battle:b,pendingEnemyTurn,landmark,
     bombs,combo,supplies,relics:value.relics??[],testMode:value.testMode===true,testPower:value.testPower??value.testMode??false,
     route:value.route==="descent"?"descent":"normal",quest:normalizeQuestKey(value.quest),
     masteryArt:value.route==="descent"||value.intro===true?undefined:normalizeMasteryArt(value.masteryArt,value.job),
     intro:value.intro===true&&Number(value.floor)<=3,
     shopPotionAvailable:value.shopPotionAvailable!==false,statuses:statuses as Status[],guard:value.guard??0,message:value.message??"",
     // A legacy recovery screen without a grave must remain escapable.
-    phase:value.phase==="recoveryChoice"&&!recovery.length?"explore":value.phase} as Run;
+    phase:value.phase==="recoveryChoice"&&!recovery.length&&!recoverySupplies.length?"explore":value.phase} as Run;
 }

@@ -104,7 +104,7 @@ test("mastery loans are optional, one item only, and excluded from progress and 
  assert.equal(unlocked.potions,1);
  assert.equal(unlocked.equipment.armor.loaned,true);
  assert.deepEqual(normalizeRun(JSON.parse(JSON.stringify(unlocked))).equipment.armor,unlocked.equipment.armor);
- assert.equal(updateMetaAfterRun(defaultMeta,unlocked,"dead",0).grave,null);
+ assert.deepEqual(updateMetaAfterRun(defaultMeta,unlocked,"dead",0).grave.items,[]);
  const armor=merchantOffers(3).find(item=>item.kind==="armor");
  assert.equal(buyFromMerchant({...unlocked,gold:999,phase:"shop"},armor).run.inventory.length,0);
  const replaced=equipFromBag({...unlocked,inventory:[{...armor,uid:8}]},8);

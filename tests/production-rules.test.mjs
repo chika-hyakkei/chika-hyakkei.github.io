@@ -227,7 +227,7 @@ test("test mode only changes permitted job unlocks, not normal records or master
 });
 test("empty new deaths replace old graves; recovery respects eight slots",()=>{
  const item={...gear[0],uid:1},meta={...defaultMeta,grave:{floor:40,items:[item]}};
- assert.equal(updateMetaAfterRun(meta,createRun("warrior",1,1),"dead",1).grave,null);
+ assert.equal(updateMetaAfterRun(meta,{...createRun("warrior",1,1),potions:0},"dead",1).grave,null);
  const full={...createRun("warrior",40,1),phase:"recoveryChoice",recovery:[item],inventory:Array.from({length:8},(_,i)=>({...item,uid:i+10}))};
  assert.equal(recoverGraveItem(full,1),full);
  const recovered=recoverGraveItem({...full,inventory:full.inventory.slice(1)},1);

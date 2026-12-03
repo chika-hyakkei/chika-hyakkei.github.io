@@ -31,7 +31,7 @@ export function updateMetaAfterRun(meta:Meta,run:Run,reason:Result["reason"],sco
   const title=titleFor(value),lost=lostGear(run);
   return {...meta,bestFloor:Math.max(meta.bestFloor,run.floor),bestScore:Math.max(meta.bestScore,score),totalKills:meta.totalKills+run.kills,
     cleared:meta.cleared||reason==="clear",unlocked,mastery,titles:[...new Set([...meta.titles,title,...(reason==="clear"?[FINAL_TITLE.ja]:[])])],
-    grave:reason==="dead"?(lost.length?{floor:run.floor,items:lost}:null):meta.grave,
+    grave:reason==="dead"?graveFromRun(run):meta.grave,
     jobBest:{...meta.jobBest,[run.job]:Math.max(meta.jobBest[run.job]??0,run.floor)}};
 }
 export function recoverGraveItem(run:Run,uid:number):Run {
@@ -54,11 +54,11 @@ export function prepareGraveRecovery(run:Run,meta:Meta,choice:{gearUid:number}|{
     if(!meta.grave.items.some(item=>item.uid===choice.gearUid))return null;
     next=recoverGraveItem(run,choice.gearUid);
   } else if("supplyId" in choice){
-    if(!meta.grave.supplies?.some(item=>item.id===choice.supplyId))return null;
+    if(!meta.grave.supplies?.some(item=>item.id===choice.supplyId)||!run.recoverySupplies?.some(item=>item.id===choice.supplyId))return null;
     const recovered=recoverLostSupply(run,choice.supplyId);
     if(recovered===run)return null;
     next={...recovered,phase:"explore",recovery:[],message:"遺品を1つ回収した。",notice:undefined};
   } else next={...run,phase:"explore",recovery:[],message:"遺品を残して先へ進んだ。",notice:undefined};
   if(next===run)return null;
-  return {run:next,meta:{...meta,grave:null}};
+  return {run:{...next,recoverySupplies:[]},meta:{...meta,grave:null}};
 }

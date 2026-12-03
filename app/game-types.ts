@@ -26,7 +26,7 @@ export type Run = {
   runId: string; chestsOpened: number; intro?: boolean; notice?: GameNotice; name: string; job: JobKey; masteryArt?: MasteryArtId; phase: Phase; floor: number; level: number; exp: number; hp: number; mp: number;
   gold: number; totalGold: number; kills: number; bosses: number; seed: number; nextUid: number; map: Tile[][]; seen: boolean[][];
   player: Point; landmark?: Point; enemies: DungeonEnemy[]; opened: number[]; inventory: OwnedGear[]; equipment: Record<GearKind, OwnedGear | null>;
-  potions: number; bombs: number; supplies: Partial<Record<SupplyId,number>>; combo: number; relics: string[]; testMode: boolean; testPower: boolean; route: RunRoute; quest: QuestKey; recovery: OwnedGear[]; shopPotionAvailable: boolean; battle: BattleEnemy | null; pendingEnemyTurn: PendingEnemyTurn | null; guard: number; statuses: Status[]; message: string;
+  potions: number; bombs: number; supplies: Partial<Record<SupplyId,number>>; combo: number; relics: string[]; testMode: boolean; testPower: boolean; route: RunRoute; quest: QuestKey; recovery: OwnedGear[]; recoverySupplies?: LostSupply[]; shopPotionAvailable: boolean; battle: BattleEnemy | null; pendingEnemyTurn: PendingEnemyTurn | null; guard: number; statuses: Status[]; message: string;
 };
 export type Grave = { floor: number; items: OwnedGear[]; supplies?: LostSupply[] };
 export type Meta = { version: 2; bestFloor: number; bestScore: number; totalKills: number; cleared: boolean; unlocked: JobKey[]; jobBest: Partial<Record<JobKey, number>>; mastery: Partial<Record<JobKey, number>>; titles: string[]; grave: Grave | null; bestiary: Record<string,number>; itemDiscovery: Record<string,number>; deepestSafeFloor: number; heroColors?: Partial<Record<JobKey,HeroColor>> };

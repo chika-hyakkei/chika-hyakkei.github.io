@@ -14,6 +14,7 @@
 | `chika-hyakkei-meta-v2` | 最高記録、図鑑、熟練度、称号、墓、職業解放 | `v1`から不足値を補完して読む |
 | `chika-hyakkei-meta-backup-v1` | Metaを書き換える直前の正常値 | 図鑑・熟練度など恒久記録の1世代バックアップ |
 | `chika-hyakkei-meta-quarantine-v1` | 読み込めなかったMetaの原文 | 自動削除せず、調査・手動復旧用に保持する |
+| `chika-hyakkei-grave-journal-v1` | 遺品回収を確定中のRunとMeta | 途中で止まった場合、起動時に検査して両方へ反映する。不正値は消さず停止する |
 | `chika-hyakkei-test-record-v1` | 端末限定の匿名テスト記録 | 自動送信しない |
 | `chika-hyakkei-onboarding-v1` | 初回案内5項目の確認済み状態 | Run・Metaと分離し、案内の再表示で安全に初期化できる |
 | `chika-hyakkei-locale-v1` | 表示言語 `ja` / `en` | 未設定時は端末言語を判定。対応外・不正値は日本語へ戻す |
