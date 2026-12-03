@@ -37,6 +37,9 @@ test("shows skills without opening the battle options disclosure, and preserves 
  assert.match(page.slice(skills,options),/skillCost\(run,which\)/);
  for(const label of ["上へ","下へ","左へ","右へ"])assert.match(page,new RegExp("aria-label=\\{pick\\(locale,\""+label+"\","));
  assert.match(page,/planTapStep\(run,tapDestination\)/);
+ const css=await read("app/refresh.css");
+ assert.match(css,/\.on-adventure footer\{position:static\}/);
+ assert.match(css,/html\[lang="en"\] \.battle \.battle-actions button>small\{font-size:\.7rem\}/);
 });
 test("keeps the English route and analytics separate from offline game assets",async()=>{
  assert.match(await read("app/en/page.tsx"),/export \{ default \} from "\.\.\/page"/);
