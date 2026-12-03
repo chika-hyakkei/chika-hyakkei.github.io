@@ -6,7 +6,7 @@ const read=path=>readFile(new URL("../"+path,import.meta.url),"utf8");
 test("server-renders the published game shell",async()=>{
  const url=new URL("../dist/server/index.js",import.meta.url);url.searchParams.set("test",process.pid+"-"+Date.now());
  const {default:worker}=await import(url.href),response=await worker.fetch(new Request("http://localhost/",{headers:{accept:"text/html"}}),{ASSETS:{fetch:async()=>new Response("Not found",{status:404})}},{waitUntil(){},passThroughOnException(){}});
- assert.equal(response.status,200);const html=await response.text();assert.match(html,/<html lang="ja">/);assert.match(html,/地下百景/);assert.doesNotMatch(html,/codex-preview|react-loading-skeleton|static\.cloudflareinsights\.com|webgame\.jp\/in\//);
+ assert.equal(response.status,200);const html=await response.text();assert.match(html,/<html lang="ja">/);assert.match(html,/地下百景/);assert.match(html,/property="og:image" content="https:\/\/chika-hyakkei\.github\.io\/og-v2\.jpg"/);assert.doesNotMatch(html,/codex-preview|react-loading-skeleton|static\.cloudflareinsights\.com|webgame\.jp\/in\//);
 });
 test("UI calls the shared tested battle, reward, save and checkpoint rules",async()=>{
  const page=await read("app/page.tsx");
@@ -45,6 +45,7 @@ test("keeps the English route and analytics separate from offline game assets",a
  assert.match(await read("app/en/page.tsx"),/export \{ default \} from "\.\.\/page"/);
  const layout=await read("app/layout.tsx"),sw=await read("public/sw.js"),exporter=await read("scripts/build-github-pages.mjs");
  assert.doesNotMatch(layout,/static\.cloudflareinsights\.com/);assert.match(layout,/ranking-config\.js/);assert.match(layout,/manifest\.webmanifest/);
+ assert.match(layout,/og-v2\.jpg/);
  assert.match(sw,/url\.pathname === "\/ranking-config\.js"/);assert.match(sw,/await cache\.put/);
  assert.match(exporter,/assetPaths/);assert.match(exporter,/createHash/);assert.match(exporter,/CORE_URLS/);
 });

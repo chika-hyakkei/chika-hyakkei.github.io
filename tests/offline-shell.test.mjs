@@ -11,6 +11,8 @@ test("the first completed installation has the HTML, JS and CSS needed while off
  assert.ok(urls.some(url=>/\/assets\/page-.*\.js/.test(url)));assert.ok(urls.some(url=>url.endsWith(".css")));
  assert.ok(!urls.includes("/og.png"),"The social preview is not downloaded during first play");
  assert.ok(existsSync(root+"site/og.png"),"Social preview stays available when shared");
+ assert.ok(!urls.includes("/og-v2.jpg"),"The new social preview is not downloaded during first play");
+ assert.ok(existsSync(root+"site/og-v2.jpg"),"The updated social preview is published");
  for(const url of urls)assert.ok(existsSync(root+"site"+(url==="/" ? "/index.html":url==="/en/"?"/en/index.html":url)),url);
  const cache=new Map(),handlers={},pending=[];
  const caches={open:async()=>({addAll:async urls=>{for(const url of urls)cache.set(url,new Response(url));},put:async(request,response)=>cache.set(new URL(request.url).pathname,response)}),keys:async()=>[],delete:async()=>true,match:async request=>cache.get(typeof request==="string"?request:new URL(request.url).pathname)?.clone()};

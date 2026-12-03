@@ -31,7 +31,7 @@ async function assetPaths(directory, prefix="") {
   for(const entry of entries){
     const relative=prefix+entry.name;
     if(entry.isDirectory())files.push(...await assetPaths(resolve(directory,entry.name),relative+"/"));
-    else if(/\.(js|css|png|jpe?g|webp|svg|woff2?|webmanifest)$/.test(entry.name)&&!["sw.js","ranking-config.js","og.png","file.svg","globe.svg","window.svg"].includes(relative))files.push("/"+relative);
+    else if(/\.(js|css|png|jpe?g|webp|svg|woff2?|webmanifest)$/.test(entry.name)&&!["sw.js","ranking-config.js","og.png","og-v2.jpg","file.svg","globe.svg","window.svg"].includes(relative))files.push("/"+relative);
   }
   return files;
 }
