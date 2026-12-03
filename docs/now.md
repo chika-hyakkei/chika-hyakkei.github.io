@@ -41,6 +41,7 @@
 - ゲーム: `https://chika-hyakkei.github.io/`
 - ランキング API: `https://chika-hyakkei-ranking.chika-hyakkei.workers.dev`
 - 公開経路: GitHub `main` へのpush → GitHub Actions → GitHub Pages
+- 2026-12-03のブラウザ確認時、`main` は `080f643`、直近の配信 #43 は成功。公開画面は旧版で、開発版は未反映。公開直前に再確認する。
 
 ## 現在の機能
 
