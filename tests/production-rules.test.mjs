@@ -217,7 +217,12 @@ test("relic choices never repeat and the hundredth key is an ending reward",()=>
  assert.equal(choices.length,3);assert.equal(new Set(choices.map(x=>x.id)).size,3);assert.ok(!choices.some(x=>x.id==="r10"));
  assert.equal(relicOffers({...run,relics:Array.from({length:9},(_,i)=>"r"+(i+1))}).length,0);
  const boss=enemyFor({id:99,x:1,y:1,kind:9,boss:true},100);
- assert.ok(victoryRun({...run,floor:100},boss).relics.includes("r10"));
+ const finished=victoryRun({...run,floor:100},boss);
+ assert.ok(finished.relics.includes("r10"));assert.equal(finished.phase,"ending");
+ const meta=updateMetaAfterRun(defaultMeta,finished,"clear",0);
+ assert.equal(meta.itemDiscovery.r10,1);assert.ok(meta.titles.includes(FINAL_TITLE.ja));assert.equal(meta.cleared,true);
+ const testMeta=updateMetaAfterRun(defaultMeta,{...finished,testMode:true},"clear",0);
+ assert.equal(testMeta.itemDiscovery.r10,undefined);assert.equal(testMeta.cleared,false);assert.ok(!testMeta.titles.includes(FINAL_TITLE.ja));
 });
 test("test mode only changes permitted job unlocks, not normal records or mastery",()=>{
  const meta={...defaultMeta,bestFloor:4,bestScore:200,mastery:{warrior:2}},run={...createRun("warrior",100,9),testMode:true,kills:99};

@@ -31,6 +31,7 @@ export function updateMetaAfterRun(meta:Meta,run:Run,reason:Result["reason"],sco
   const title=titleFor(value),lost=lostGear(run);
   return {...meta,bestFloor:Math.max(meta.bestFloor,run.floor),bestScore:Math.max(meta.bestScore,score),totalKills:meta.totalKills+run.kills,
     cleared:meta.cleared||reason==="clear",unlocked,mastery,titles:[...new Set([...meta.titles,title,...(reason==="clear"?[FINAL_TITLE.ja]:[])])],
+    itemDiscovery:reason==="clear"&&run.relics.includes("r10")?{...meta.itemDiscovery,r10:Math.max(1,meta.itemDiscovery.r10??0)}:meta.itemDiscovery,
     grave:reason==="dead"?graveFromRun(run):meta.grave,
     jobBest:{...meta.jobBest,[run.job]:Math.max(meta.jobBest[run.job]??0,run.floor)}};
 }

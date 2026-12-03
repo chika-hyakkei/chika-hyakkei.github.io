@@ -90,3 +90,9 @@ test("shows an explicit play entry and requires action for result publication or
  const finish=page.slice(page.indexOf("const finish="),page.indexOf("const openRanking="));
  assert.doesNotMatch(finish,/sendRanking\(|setShowRanking\(true\)/);
 });
+test("ending makes the key visible and does not promise permanent test-mode rewards",async()=>{
+ const page=await read("app/page.tsx");
+ assert.match(page,/run\.relics\.includes\("r10"\).*百景の鍵/);
+ assert.match(page,/result\.testMode\?pick\(locale,"テストのため、称号・色・踏破記録は保存されません/);
+ assert.match(page,/run\.testMode\?pick\(locale,"テストのため踏破報酬は保存されません/);
+});
