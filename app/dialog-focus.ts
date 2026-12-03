@@ -8,6 +8,7 @@ export function wrappedTabIndex(current:number,count:number,backward:boolean):nu
 }
 
 export function containDialogFocus(dialog:HTMLElement):()=>void {
+  const previous=document.activeElement as HTMLElement|null;
   const candidates=()=>Array.from(dialog.querySelectorAll<HTMLElement>(
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])',
   )).filter(element=>{
@@ -23,5 +24,17 @@ export function containDialogFocus(dialog:HTMLElement):()=>void {
     if(next!==null){event.preventDefault();elements[next].focus();}
   };
   document.addEventListener("keydown",onKeyDown,true);
-  return ()=>document.removeEventListener("keydown",onKeyDown,true);
+  return ()=>{
+    document.removeEventListener("keydown",onKeyDown,true);
+    // React may run cleanup before removing the dialog; wait for the DOM update.
+    window.setTimeout(()=>{
+      if(dialog.isConnected)return;
+      const active=document.activeElement;
+      if(active!==document.body&&!dialog.contains(active))return;
+      if(document.querySelector(".overlay"))return;
+      const fallback=document.querySelector<HTMLElement>(".dpad button:not([disabled])");
+      const target=previous&&previous!==document.body&&previous.tabIndex>=0&&previous.isConnected&&previous.getClientRects().length?previous:fallback;
+      target?.focus({preventScroll:true});
+    },0);
+  };
 }
