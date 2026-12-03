@@ -16,7 +16,7 @@ import { retreatEnemyAfterEscape } from "./escape";
 import { ENEMY_IMPACT_DELAY_MS, PLAYER_IMPACT_DELAY_MS, battlePresentation, canIssueBattleCommand, type BattleCommand } from "./battle-presentation";
 import { depthThemeForFloor } from "./depth-themes";
 import { regionalLayoutForFloor } from "./regional-layout";
-import { localizedBattleName, localizedBossTactic, localizedDepth, localizedItem, localizedMonster, passiveLabel, pick } from "./content-localization";
+import { localizedBattleName, localizedBossTactic, localizedDepth, localizedItem, localizedMonster, passiveLabel, pick, statusAccessibleLabel } from "./content-localization";
 import { createDescent, descentLoanTier, descentStartingLevel, descentSupplyAward, descentTargetFloor, descentCheckpointOptions, descentLandingFloor, type DescentState } from "./descent";
 import { englishGameNotice } from "./game-feedback";
 import { createCheckpointRun, createRun, STARTING_KITS, STARTING_KIT_MASTERY, withMasteryArt, withStartingKit, type StartingKit } from "./run-factory";
@@ -220,7 +220,7 @@ function GemGauge({ kind, value, max }: { kind: "hp" | "mp"; value: number; max:
 
 function StatusBadges({ statuses, locale }: { statuses: Status[]; locale: Locale }) {
   if(!statuses.length)return null;
-  return <div className="status-badges" aria-label={pick(locale,"状態異常","Status ailments")}>{statuses.map(status=>{const info=statusCopy(locale,status.kind);return <span className={`status-badge status-${status.kind}`} key={status.kind} aria-label={`${info.name}, ${status.turns} turns. ${info.effect}. ${info.cure}`}><b>{info.name}</b><em>{status.turns}T</em><small>{info.effect} · {info.cure}</small></span>;})}</div>;
+  return <div className="status-badges" aria-label={pick(locale,"状態異常","Status ailments")}>{statuses.map(status=>{const info=statusCopy(locale,status.kind);return <span role="group" className={`status-badge status-${status.kind}`} key={status.kind} aria-label={statusAccessibleLabel(locale,info.name,status.turns,info.effect,info.cure)}><b>{info.name}</b><em>{status.turns}T</em><small>{info.effect} · {info.cure}</small></span>;})}</div>;
 }
 
 const resultLabel=(locale:Locale,reason:Result["reason"])=>reason==="dead"?pick(locale,"YOU DIED","YOU DIED"):reason==="clear"?pick(locale,"DUNGEON CONQUERED","DUNGEON CONQUERED"):reason==="return"?pick(locale,"RETURNED","RETURNED"):pick(locale,"ABANDONED","ABANDONED");

@@ -7,6 +7,10 @@ import type { DepthTheme } from "./depth-themes";
 
 export const pick = (locale: Locale, japanese: string, english: string) => locale === "en" ? english : japanese;
 
+export function statusAccessibleLabel(locale:Locale,name:string,turns:number,effect:string,cure:string){
+  return pick(locale,`${name}、残り${turns}ターン。${effect}。${cure}`,`${name}, ${turns} ${turns===1?"turn":"turns"}. ${effect}. ${cure}`);
+}
+
 const passiveEnglish: Record<PassiveKey, string> = {
   vampire: "Drain",
   critical: "Critical",
